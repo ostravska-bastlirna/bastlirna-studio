@@ -20,6 +20,7 @@ from studio_worker.jobs.queue import Progress
 from studio_worker.pipeline.captions import BOX, TEXT, build_captions, load_font, render_caption
 from studio_worker.pipeline.inputs import _relative, _resolve, recording_profile
 from studio_worker.pipeline.media import ffmpeg
+from studio_worker.pipeline.publish import publish
 from studio_worker.pipeline.render import BACKGROUND, Alignment, _alignment, _window
 from studio_worker.pipeline.services import StageServices
 from studio_worker.pipeline.timeline import FPS, Segment
@@ -216,7 +217,7 @@ def _reel_sources(ctx: StageContext) -> list[tuple[str, Alignment]]:
     return sources
 
 
-def _run(ctx: StageContext, quality: Quality, only_selected: bool) -> None:
+def _run(ctx: StageContext, services: StageServices, quality: Quality, only_selected: bool) -> None:
     candidates = read_manifest(ctx.workspace, "highlights.validated.json")["highlights"]
     chosen = [h for h in candidates if h.get("selected")] if only_selected else candidates
     transcript = json.loads(
@@ -229,14 +230,21 @@ def _run(ctx: StageContext, quality: Quality, only_selected: bool) -> None:
     results = []
     for number, highlight in enumerate(chosen, start=1):
         ctx.check_cancelled()
-        results.append(_render_reel(ctx, highlight, sources, transcript, clean, speaker, quality))
+        result = _render_reel(ctx, highlight, sources, transcript, clean, speaker, quality)
+        if quality is PREVIEW:
+            # Reviewers watch previews in the web app before any final render exists.
+            path = _resolve(ctx, result["path"])
+            result["key"] = publish(
+                ctx, services, path, kind="preview", area="previews", segments=("reels", path.name)
+            ).key
+        results.append(result)
         ctx.report_progress(Progress(completed=number, total=max(len(chosen), 1), unit="items"))
     write_manifest(ctx.workspace, f"{quality.folder}.json", {"version": 1, quality.folder: results})
 
 
-def previews(ctx: StageContext, _services: StageServices) -> None:
-    _run(ctx, PREVIEW, only_selected=False)
+def previews(ctx: StageContext, services: StageServices) -> None:
+    _run(ctx, services, PREVIEW, only_selected=False)
 
 
-def reels(ctx: StageContext, _services: StageServices) -> None:
-    _run(ctx, FULL, only_selected=True)
+def reels(ctx: StageContext, services: StageServices) -> None:
+    _run(ctx, services, FULL, only_selected=True)

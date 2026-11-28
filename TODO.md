@@ -10,7 +10,7 @@ Repository contains only planning documents. Target: the MVP in PLAN.md. Pipelin
 | ID | Decision | Blocks |
 | --- | --- | --- |
 | Q10 | Free space on the Docker host filesystem (private notes) | TASK-006 production thresholds |
-| Q11 | Approval of derived video branding on one sample | TASK-016 |
+| Q11 | Approval of the remaining derived video branding (intro, outro, lower thirds, lecture layout); reels approved | TASK-016 |
 
 ## Tasks
 
@@ -302,6 +302,7 @@ cd workers/media && uv run pytest tests/pipeline/test_reels_and_metadata.py
 - 2026-11-28: Unblocked: Q1 resolved.
 - 2026-11-28: Note: the local macOS FFmpeg (Homebrew) has no `ass` filter; burned-in subtitles need FFmpeg with libass (worker image, CI).
 - 2026-11-28: Completed. Stages highlights (contract plus sentence-ID checks that reject invented times, snapped to sentence boundaries, configurable 30-60 s), previews (all candidates, 540x960), reels (selected, 1080x1920, camera aligned like the render, screen below when synchronized, speaker bar, subtitles as Pillow PNGs overlaid by FFmpeg, so no libass), check (format, duration, two-line safe-width subtitles, reel audio within 1 ms of the main audio, camera within one frame), metadata (SRT/VTT on the final-video timeline, plain transcript, chapters with YouTube rule checks). New `chapters` contract. A visual check moved subtitles from the slide area to the camera/screen seam. Not done here: face-tracked crop (center crop for now), social copy and article (need AI output, TASK-011), layout approval (Q11).
+- 2026-11-28: Reel layout and subtitle styling approved by the maintainer on the sample frame.
 
 ### TASK-011: AI editorial adapter with Ollama and strict validation
 
@@ -629,17 +630,17 @@ cd workers/media && uv run pytest tests/test_observability.py
 
 ### TASK-023: Persist stage uploads outputs to RustFS and registers artifacts
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § State machine](PLAN.md#state-machine)
 - **Depends on:** TASK-005, TASK-010
-- **Files:** `workers/media/studio_worker/pipeline/`
+- **Files:** `workers/media/studio_worker/pipeline/persist.py`, `workers/media/studio_worker/pipeline/publish.py`, `workers/media/studio_worker/ids.py`, `workers/media/tests/pipeline/test_persist.py`
 
 Upload validated outputs (lecture MP4, reels, subtitles, transcript, metadata, chosen intermediates) to `recordings/{id}/outputs/...` with checksums, record them in `artifacts`, then let the worker remove the workspace. Until this exists, outputs stay in the worker workspace only.
 
 **Acceptance criteria:**
 
-- [ ] Every output is uploaded with SHA-256 and has an `artifacts` row; re-running replaces rows idempotently.
-- [ ] A failed upload fails the stage without deleting the workspace.
+- [x] Every output is uploaded with SHA-256 and has an `artifacts` row; re-running replaces rows idempotently.
+- [x] A failed upload fails the stage without deleting the workspace.
 
 **Verification:**
 
@@ -652,6 +653,7 @@ cd workers/media && uv run pytest tests/pipeline -k persist
 **History:**
 
 - 2026-11-28: Created; found while finishing TASK-010 (no task owned the `persist` stage).
+- 2026-11-28: Completed. Shared `publish()` uploads with checksum verification and upserts the `artifacts` row by object key; previews and the transcript are published by their own stages so review can use them before any final render; `persist` publishes the lecture, reels, subtitles, transcript and metadata. pytest covers the full pipeline to COMPLETED with every object verified in storage, idempotent republishing and a failing upload (retryable, no row, workspace kept).
 
 ## Deferred
 

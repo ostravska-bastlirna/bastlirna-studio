@@ -9,12 +9,12 @@ Internal postproduction tool for Ostravská Bastlírna meetup recordings: upload
 - pnpm workspace (`pnpm@11.6.0`, Node.js 22+) with strict TypeScript 6.0, ESLint 10, Prettier, Jest, Husky and commitlint.
 - `packages/contracts`: Zod contracts, state machine and stage plan, exported to JSON Schema and Python.
 - `packages/db`: SQLite migrations, migration runner and recording repository.
-- `workers/media`: Python 3.12 project (uv, Ruff, strict mypy, pytest) with the SQLite job queue, the worker runtime (admission control, process-tree control, heartbeats, graceful shutdown), path containment and the RustFS storage layer. Media stages ingest, join, probe, proxy, audio (denoise, loudness), sync (offset and drift), transcript (faster-whisper) the headless final render (1080p MP4 with cuts, drift correction, intro/outro and chapters), vertical reels with burned-in subtitles, automatic checks and subtitle/chapter metadata are implemented and tested on synthetic recordings; not yet on a real talk.
+- `workers/media`: Python 3.12 project (uv, Ruff, strict mypy, pytest) with the SQLite job queue, the worker runtime (admission control, process-tree control, heartbeats, graceful shutdown), path containment and the RustFS storage layer. Media stages ingest, join, probe, proxy, audio (denoise, loudness), sync (offset and drift), transcript (faster-whisper) the headless final render (1080p MP4 with cuts, drift correction, intro/outro and chapters), vertical reels with burned-in subtitles, automatic checks, subtitle/chapter metadata and publishing of every output to object storage with checksums are implemented and tested on synthetic recordings; not yet on a real talk.
 - `docker-compose.yml`: dedicated RustFS on an internal network with enforced limits (`compose.dev.yaml` publishes it on loopback for local development).
 
 ## Planned
 
-Web app, uploads, AI suggestions, the remaining media stages (edit plan, face-tracked layout, branding, persisting outputs), review, deployment and monitoring. See [PLAN.md](PLAN.md) and [TODO.md](TODO.md).
+Web app, uploads, AI suggestions, the remaining media stages (edit plan, face-tracked layout, branding), review, deployment and monitoring. See [PLAN.md](PLAN.md) and [TODO.md](TODO.md).
 
 ## Local development
 

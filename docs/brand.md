@@ -82,7 +82,7 @@ Minimum text 16 px, labels 12 px `[visual.accessibility.textMinimums]`. No eyebr
 | Thumbnails and social graphics | imagery, logo | **Derived:** terminal window frame, dithered speaker frame, lowercase title, amber only for the date |
 | Intro and outro | motion, logo | **Derived:** step-based typing of `> ./bastlirna --mesto=ostrava`, then speaker and title; outro with lockup |
 | Lower thirds and speaker cards | typography, layout | **Derived:** `#0B1219` bar with 1 px `#1C5A72` frame, name in `#F0F1ED`, title in `#A9B3BF` |
-| Reel subtitles | typography, contrast | **Derived:** IBM Plex Mono 600, `#F0F1ED` on a `#05080C` box, keywords in `#2FD6FF` (amber reserved for dates) |
+| Reel subtitles and layout | typography, contrast | **Approved 2026-11-28 on a sample:** camera on top, screen below, subtitles in IBM Plex Mono SemiBold `#F0F1ED` on a `#05080C` box centered on the camera/screen seam, keywords in `#2FD6FF` (amber reserved for dates), speaker bar at the bottom |
 | Video background | layout, imagery | **Derived:** `#05080C` with the 48 px grid in `#1C5A72` at low opacity |
 
 ## Missing from the manual

@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from studio_worker.contracts.transcript import Transcript
 from studio_worker.pipeline.inputs import _resolve, recording_profile
 from studio_worker.pipeline.media import ffmpeg
+from studio_worker.pipeline.publish import publish
 from studio_worker.pipeline.services import StageServices, TranscribeRequest
 from studio_worker.pipeline.workdir import read_manifest, work_dir, write_json
 from studio_worker.runtime.stages import StageContext, StageError
@@ -161,3 +162,8 @@ def transcript(ctx: StageContext, services: StageServices) -> None:
     role = audio_manifest["source_role"]
     validate_transcript(data, float(probe["sources"][role]["duration"]))
     write_json(work / "transcript.json", data)
+    # Published now so organizers can read and correct it during review.
+    publish(
+        ctx, services, work / "transcript.json", kind="transcript", area="outputs",
+        segments=("transcript", "transcript.json"),
+    )  # fmt: skip

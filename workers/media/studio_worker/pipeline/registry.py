@@ -9,6 +9,7 @@ from studio_worker.pipeline.check import check
 from studio_worker.pipeline.editorial import highlights
 from studio_worker.pipeline.inputs import ingest, join, probe_stage, proxy
 from studio_worker.pipeline.metadata import metadata
+from studio_worker.pipeline.persist import persist
 from studio_worker.pipeline.reels import previews, reels
 from studio_worker.pipeline.render import render
 from studio_worker.pipeline.services import StageServices
@@ -29,6 +30,7 @@ _STAGES: dict[str, Callable[[StageContext, StageServices], None]] = {
     "reels": reels,
     "check": check,
     "metadata": metadata,
+    "persist": persist,
 }
 
 

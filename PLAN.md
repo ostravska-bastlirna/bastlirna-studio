@@ -186,6 +186,6 @@ Greenfield. SQLite schema migrations are versioned and applied by the web contai
 | ID | Question | Blocks | Owner |
 | --- | --- | --- | --- |
 | Q10 | Free space on the Docker host filesystem (private notes). | TASK-006 production thresholds | Maintainer |
-| Q11 | Approve the derived video branding (intro, outro, lower thirds, reel subtitles) on one sample; the manual has no video rules ([docs/brand.md](docs/brand.md#missing-from-the-manual)). | TASK-016 | Maintainer |
+| Q11 | Approve the remaining derived video branding (intro, outro, lower thirds, lecture camera+screen layout) on one sample; the manual has no video rules ([docs/brand.md](docs/brand.md#missing-from-the-manual)). Reel layout and subtitles approved 2026-11-28. | TASK-016 | Maintainer |
 
 Resolved on 2026-11-28 by the owner: Q1 agent-cut as inspiration only, own Python, no Rust (D1). Q2 Remotion free license applies. Q3 Cloudflare Zero Trust Access (D10). Q4 no Komodo (D11). Q5 owner registers the runner; the repo is prepared like other repos (D8). Q7 add Prometheus (D6). Q8 host facts recorded in private notes. Q9 shared network name confirmed (D7). Q6 Bastlírna brand manual v9 read through the Zemiro MCP server with a new key; rules in [docs/brand.md](docs/brand.md).

@@ -21,6 +21,7 @@ from studio_worker.pipeline.timeline import Segment
 from studio_worker.runtime.settings import WorkerSettings
 from studio_worker.runtime.stages import StageError
 from studio_worker.runtime.worker import Worker
+from studio_worker.storage.objects import sha256_file
 from studio_worker.storage.store import LocalObjectStore
 from tests.jobs.conftest import new_id
 from tests.media_fixtures import MediaFixtures
@@ -28,7 +29,7 @@ from tests.pipeline.test_pipeline import PLANS, ROOMY, _create, _errors, _manife
 
 FULL_PLAN = [
     *PLANS["camera_mic_screen"], "highlights", "previews", "render", "reels", "check", "metadata",
-    "persist",  # not implemented: fails last, which keeps the workspace for inspection
+    "persist",
 ]  # fmt: skip
 
 
@@ -47,13 +48,18 @@ def fallback_font(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("STUDIO_ALLOW_FALLBACK_FONT", "1")
 
 
-def test_reels_previews_check_and_metadata(
+def test_reels_previews_check_metadata_and_persist(
     media: MediaFixtures,
     conn: sqlite3.Connection,
     db_path: Path,
     tmp_path: Path,
     fallback_font: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Keep the workspace of the completed recording so its manifests can be inspected.
+    monkeypatch.setattr(
+        "studio_worker.runtime.worker.remove_recording_workspace", lambda *_args: None
+    )
     store = tmp_path / "store"
     inputs = {
         "original_camera": [media.camera],
@@ -85,7 +91,11 @@ def test_reels_previews_check_and_metadata(
         if not worker.run_once(conn, threading.Event()):
             break
 
-    assert _errors(conn, recording) == ["persist:stage_not_implemented"]
+    assert _errors(conn, recording) == []
+    assert (
+        conn.execute("SELECT status FROM recordings WHERE id = ?", (recording,)).fetchone()[0]
+        == "COMPLETED"
+    )
     workspace = tmp_path / "workspace"
     reels = _manifest(workspace, recording, "reels.json")["reels"]
     assert [r["id"] for r in reels] == ["H01"]
@@ -114,6 +124,22 @@ def test_reels_previews_check_and_metadata(
     assert "meteostanici" in srt
     assert (output / "subtitles" / "lecture.cs.vtt").read_text().startswith("WEBVTT")
     assert (output / "metadata" / "chapters.txt").read_text() == "0:00 Úvod\n0:05 Stavba\n"
+
+    rows = conn.execute(
+        "SELECT kind, object_key, sha256 FROM artifacts WHERE recording_id = ? AND kind NOT LIKE 'original_%'",
+        (recording,),
+    ).fetchall()
+    keys = {row[1].split("/", 2)[2]: row[0] for row in rows}
+    assert keys["outputs/lecture/lecture.mp4"] == "lecture_video"
+    assert keys["outputs/reels/h01-pasaz-h01.mp4"] == "reel"
+    assert keys["previews/reels/h02-pasaz-h02.mp4"] == "preview"
+    assert keys["outputs/subtitles/lecture.cs.srt"] == "subtitles_srt"
+    assert keys["outputs/transcript/transcript.json"] == "transcript"
+    assert keys["outputs/metadata/chapters.txt"] == "metadata"
+    for _kind, key, sha in rows:
+        stored = store / key
+        assert stored.exists()
+        assert sha256_file(stored) == sha
 
 
 # --- units ------------------------------------------------------------------------------
