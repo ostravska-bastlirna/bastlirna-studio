@@ -54,6 +54,7 @@ class WorkerSettings:
     workspace_max_bytes: int = 100 * 1024**3
     min_available_memory_bytes: int = 1024**3
     max_load_per_cpu: float = 1.5
+    max_recording_seconds: float = 5 * 3600
     log_tail_bytes: int = 16 * 1024
     log_file_max_bytes: int = 32 * 1024**2
 
@@ -90,4 +91,5 @@ class WorkerSettings:
                 _number(source, "MIN_AVAILABLE_MEMORY_MB", 1024, 128, 1024 * 1024) * 1024**2
             ),
             max_load_per_cpu=_number(source, "MAX_LOAD_PER_CPU", 1.5, 0.1, 16),
+            max_recording_seconds=_number(source, "MAX_RECORDING_SECONDS", 5 * 3600, 60, 12 * 3600),
         )

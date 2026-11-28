@@ -48,6 +48,7 @@ class MediaFixtures:
     camera: Path
     camera_parts: tuple[Path, Path]
     screen: Path
+    screen_silent: Path
     single_video: Path
     corrupt: Path
     camera_truth: SourceTruth
@@ -141,14 +142,24 @@ def generate(root: Path) -> MediaFixtures:
         str(camera_parts[1]),
     )
 
-    # Screen: silent (as OBS often is), a new "slide" every SLIDE_SECONDS.
+    # Screen with quiet room audio (OBS recording the laptop microphone) and a silent
+    # variant (OBS without audio). A new "slide" every SLIDE_SECONDS.
+    slides = (
+        f"color=c=0x2060a0:s=1280x720:r={FPS}:d={SCREEN_MAIN_SPAN},"
+        f"hue=h='floor(t/{SLIDE_SECONDS})*70'"
+    )
+    screen_audio = root / "screen-audio.wav"
+    _ffmpeg(
+        "-ss", str(SCREEN_OFFSET), "-t", str(SCREEN_MAIN_SPAN), "-i", str(master),
+        "-af", "volume=0.2", "-ac", "1", "-c:a", "pcm_s16le", str(screen_audio),
+    )  # fmt: skip
     screen = root / "screen.mkv"
     _ffmpeg(
-        "-f", "lavfi", "-i",
-        f"color=c=0x2060a0:s=1280x720:r={FPS}:d={SCREEN_MAIN_SPAN},"
-        f"hue=h='floor(t/{SLIDE_SECONDS})*70'",
-        *_X264, "-an", str(screen),
+        "-f", "lavfi", "-i", slides, "-i", str(screen_audio),
+        *_X264, "-c:a", "aac", "-b:a", "64k", "-shortest", str(screen),
     )  # fmt: skip
+    screen_silent = root / "screen-silent.mkv"
+    _ffmpeg("-f", "lavfi", "-i", slides, *_X264, "-an", str(screen_silent))
 
     # Single video with the main audio embedded (profile 3).
     single = root / "single.mp4"
@@ -162,6 +173,7 @@ def generate(root: Path) -> MediaFixtures:
 
     master.unlink()
     camera_audio.unlink()
+    screen_audio.unlink()
     return MediaFixtures(
         root=root,
         microphone=microphone,
@@ -169,6 +181,7 @@ def generate(root: Path) -> MediaFixtures:
         camera=camera,
         camera_parts=camera_parts,
         screen=screen,
+        screen_silent=screen_silent,
         single_video=single,
         corrupt=corrupt,
         camera_truth=SourceTruth(offset=CAMERA_OFFSET, scale=scale, duration=camera_duration),

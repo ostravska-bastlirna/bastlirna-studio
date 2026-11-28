@@ -217,22 +217,23 @@ cd workers/media && uv run pytest tests/test_media_fixtures.py
 
 ### TASK-008: Linux stages join → transcript run on fixtures
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § State machine](PLAN.md#state-machine)
 - **Depends on:** TASK-006, TASK-007
-- **Files:** `workers/media/pipeline/`
+- **Files:** `workers/media/studio_worker/pipeline/`, `workers/media/studio_worker/storage/store.py`, `workers/media/tests/pipeline/`, `workers/media/tests/media_fixtures.py`
 
 libx264 instead of VideoToolbox, faster-whisper with the upstream transcript shape, sync with recorded confidence, camera-only and single-video branches.
 
 **Acceptance criteria:**
 
-- [ ] All three profiles reach `transcript` on fixtures.
-- [ ] Recovered offsets match fixture offsets within one frame.
+- [x] All three profiles reach `transcript` on fixtures.
+- [x] Recovered offsets match fixture offsets within one frame.
 
 **Verification:**
 
 ```bash
 cd workers/media && uv run pytest tests/pipeline -m "not slow"
+RUN_WHISPER_TESTS=1 uv run pytest tests/pipeline -m slow   # opt-in, downloads the tiny model
 ```
 
 **Notes:**
@@ -241,6 +242,9 @@ cd workers/media && uv run pytest tests/pipeline -m "not slow"
 
 - 2026-11-28: Created from PLAN.md, blocked on Q1.
 - 2026-11-28: Unblocked: Q1 resolved, own Python implementation inspired by agent-cut.
+- 2026-11-28: Started. faster-whisper 1.2.1 with ctranslate2 4.9.0 and huggingface-hub 2.4.0 (newer releases younger than two weeks).
+- 2026-11-28: First run: window correlation scores ~0.1 because drift smears the peak; switched the window criterion to peak clarity and added a second pass that resamples each window by the first drift estimate. Loudness reached only -16.3 LUFS (linear loudnorm capped by true peak); added gain plus a -2 dBFS limiter before linear loudnorm.
+- 2026-11-28: Completed. Stages ingest, join, probe, proxy, audio, sync, transcript registered. On fixtures: camera offset 1.5005 s (truth 1.5), drift 1001.5 ppm (truth 1000), screen offset within one frame, clean audio residual <= 1 ms, about -14 LUFS. Silent screens get confidence `none`. Limitations: no visual sync yet, split screen recordings joined without gaps, real Whisper only in an opt-in test (not run yet), nothing verified on Linux yet.
 
 ### TASK-009: Headless final render produces a valid MP4
 
@@ -507,6 +511,8 @@ pnpm test:e2e:full
 
 **Acceptance criteria:**
 
+- [ ] Whisper models are provisioned without internet access from the worker (baked into the image or a one-shot download into a models volume); `WHISPER_OFFLINE=1` in production.
+
 - [ ] Pinned images, limits, PID limits, health checks, log rotation, non-root, only web on the external network (`docker compose config` + inspect script).
 - [ ] Only web and prometheus join the external network named by `STUDIO_SHARED_NETWORK`; Studio never creates or modifies it.
 - [ ] Deploy workflow follows the maintainer's existing conventions (release files copied locally on the runner host, runtime env files mode 0600 outside Git) and runs only on manual dispatch until approved.
@@ -524,6 +530,7 @@ docker compose config --quiet && scripts/check-compose-limits.sh
 
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Unblocked: no Komodo (Q4), shared network name confirmed (Q9), Cloudflare Access (Q3). Deployment follows existing conventions: GitHub Actions + GHCR + deploy script.
+- 2026-11-28: Added Whisper model provisioning (worker network is internal-only).
 
 ### TASK-020: CI workflow ready for the owner-registered self-hosted runner
 
@@ -611,6 +618,9 @@ cd workers/media && uv run pytest tests/test_observability.py
 - 2026-11-28: Created on request ("Sentry everywhere with logs"). Worker part implemented with sentry-sdk 2.75.0 (newest release older than two weeks); `data_collection` replaces the deprecated `send_default_pii`. Web part waits for TASK-012.
 
 ## Deferred
+
+- Visual sync for silent screen recordings (slide changes seen by the camera); until then such screens get confidence `none` and need review.
+- Placing paused screen-recording parts on the timeline (gaps) instead of joining them back to back.
 
 - Scoped RustFS access keys for web and worker instead of the instance root key (the instance is dedicated to Studio; hardening follow-up before production).
 

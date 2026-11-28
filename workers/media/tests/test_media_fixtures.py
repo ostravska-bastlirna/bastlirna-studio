@@ -61,13 +61,15 @@ def _lag_seconds(reference: np.ndarray, delayed: np.ndarray) -> float:
 def test_streams_and_codecs_match_each_profile(media: MediaFixtures) -> None:
     camera = _streams(media.camera)
     screen = _streams(media.screen)
+    silent = _streams(media.screen_silent)
     single = _streams(media.single_video)
     mic = _streams(media.microphone)
 
     assert set(camera) == {"video", "audio"}
     assert camera["video"]["codec_name"] == "h264"
     assert (camera["video"]["width"], camera["video"]["height"]) == (1280, 720)
-    assert set(screen) == {"video"}, "screen recording is silent, like OBS without audio"
+    assert set(screen) == {"video", "audio"}
+    assert set(silent) == {"video"}, "like OBS without audio"
     assert set(single) == {"video", "audio"}
     assert set(mic) == {"audio"}
     assert mic["audio"]["codec_name"] == "pcm_s24le"
@@ -115,6 +117,12 @@ def test_camera_drift_matches_the_declared_scale(media: MediaFixtures) -> None:
     assert drift_seconds == pytest.approx(expected, abs=0.001)
 
 
+def test_screen_offset_is_recoverable_within_one_frame(media: MediaFixtures) -> None:
+    lag = _lag_seconds(_audio(media.microphone), _audio(media.screen))
+
+    assert lag == pytest.approx(media.screen_truth.offset, abs=FRAME)
+
+
 def test_single_video_carries_the_main_audio(media: MediaFixtures) -> None:
     lag = _lag_seconds(_audio(media.microphone), _audio(media.single_video))
 
@@ -133,9 +141,9 @@ def _mean_pixel(path: Path, at: float) -> tuple[int, int, int]:
 
 
 def test_screen_changes_slides_on_schedule(media: MediaFixtures) -> None:
-    first = _mean_pixel(media.screen, 1.0)
-    same_slide = _mean_pixel(media.screen, 3.0)
-    next_slide = _mean_pixel(media.screen, 5.0)
+    first = _mean_pixel(media.screen_silent, 1.0)
+    same_slide = _mean_pixel(media.screen_silent, 3.0)
+    next_slide = _mean_pixel(media.screen_silent, 5.0)
 
     assert max(abs(a - b) for a, b in zip(first, same_slide, strict=True)) <= 4
     assert max(abs(a - b) for a, b in zip(first, next_slide, strict=True)) > 20
