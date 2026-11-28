@@ -10,3 +10,4 @@ export * from './stage';
 export * from './time-range';
 export * from './transcript';
 export * from './state-machine';
+export * from './youtube';

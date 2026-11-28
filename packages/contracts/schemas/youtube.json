@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 5000
+    },
+    "keywords": {
+      "maxItems": 15,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 30
+      }
+    }
+  },
+  "required": [
+    "version",
+    "title",
+    "description",
+    "keywords"
+  ],
+  "additionalProperties": false,
+  "$id": "urn:bastlirna-studio:schema:youtube",
+  "title": "youtube"
+}

@@ -55,6 +55,7 @@ def _create(
     profile: str,
     inputs: Mapping[str, Sequence[Path]],
     plan: Sequence[str] | None = None,
+    mode: str = "review",
 ) -> str:
     recording_id = new_id()
     payload = {
@@ -62,12 +63,14 @@ def _create(
         "vocabulary": ["ESP32"],
         "profile": profile,
         "speakerName": "Jana Nováková",
+        "mode": mode,
+        "outputs": ["lecture_video", "reels", "transcript", "subtitles", "youtube_metadata"],
     }
     conn.execute(
         "INSERT INTO recordings (id, status, profile, mode, input_json, created_by, created_at, "
-        "updated_at) VALUES (?, 'QUEUED', ?, 'review', ?, 'test', '2026-11-28T10:00:00.000Z', "
+        "updated_at) VALUES (?, 'QUEUED', ?, ?, ?, 'test', '2026-11-28T10:00:00.000Z', "
         "'2026-11-28T10:00:00.000Z')",
-        (recording_id, profile, json.dumps(payload)),
+        (recording_id, profile, mode, json.dumps(payload)),
     )
     for name in plan or PLANS[profile]:
         conn.execute(

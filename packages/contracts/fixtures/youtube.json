@@ -1,0 +1,47 @@
+{
+  "valid": [
+    {
+      "version": 1,
+      "title": "Jak jsem postavil meteostanici",
+      "description": "Meteostanice z ESP32 krok za krokem.",
+      "keywords": [
+        "ESP32",
+        "meteostanice"
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "version": 1,
+      "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "description": "Meteostanice z ESP32 krok za krokem.",
+      "keywords": [
+        "ESP32",
+        "meteostanice"
+      ]
+    },
+    {
+      "version": 1,
+      "title": "Jak jsem postavil meteostanici",
+      "description": "Meteostanice z ESP32 krok za krokem.",
+      "keywords": [
+        "k0",
+        "k1",
+        "k2",
+        "k3",
+        "k4",
+        "k5",
+        "k6",
+        "k7",
+        "k8",
+        "k9",
+        "k10",
+        "k11",
+        "k12",
+        "k13",
+        "k14",
+        "k15"
+      ]
+    }
+  ]
+}

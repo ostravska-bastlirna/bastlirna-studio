@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from studio_worker.ai.stage import ai_editorial
 from studio_worker.pipeline.alignment import audio, sync
 from studio_worker.pipeline.check import check
+from studio_worker.pipeline.edit_plan import edit_plan
 from studio_worker.pipeline.editorial import highlights
 from studio_worker.pipeline.inputs import ingest, join, probe_stage, proxy
 from studio_worker.pipeline.metadata import metadata
@@ -24,6 +26,8 @@ _STAGES: dict[str, Callable[[StageContext, StageServices], None]] = {
     "audio": audio,
     "sync": sync,
     "transcript": transcript,
+    "ai_editorial": ai_editorial,
+    "edit_plan": edit_plan,
     "highlights": highlights,
     "previews": previews,
     "render": render,

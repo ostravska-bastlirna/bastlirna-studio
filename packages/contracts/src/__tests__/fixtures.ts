@@ -108,3 +108,10 @@ export const validChapters = {
     { start: 95.5, title: 'Jak funguje ESP32' },
   ],
 };
+
+export const validYoutube = {
+  version: 1,
+  title: 'Jak jsem postavil meteostanici',
+  description: 'Meteostanice z ESP32 krok za krokem.',
+  keywords: ['ESP32', 'meteostanice'],
+};

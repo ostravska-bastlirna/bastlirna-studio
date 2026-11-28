@@ -33,6 +33,7 @@ import {
   validRecordingInput,
   validStage,
   validTranscript,
+  validYoutube,
 } from '../src/__tests__/fixtures';
 
 const root = join(import.meta.dirname, '..');
@@ -92,6 +93,13 @@ const parityFixtures: Record<ContractName, { valid: unknown[]; invalid: unknown[
     invalid: [
       { version: 1, chapters: [{ start: -1, title: 'x' }] },
       { version: 1, chapters: [{ start: 1, title: '' }] },
+    ],
+  },
+  youtube: {
+    valid: [validYoutube],
+    invalid: [
+      { ...validYoutube, title: 'x'.repeat(101) },
+      { ...validYoutube, keywords: Array.from({ length: 16 }, (_, i) => `k${i}`) },
     ],
   },
   highlights: {

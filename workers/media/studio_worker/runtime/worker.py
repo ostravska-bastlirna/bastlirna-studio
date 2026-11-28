@@ -16,14 +16,17 @@ from studio_worker.jobs.queue import (
     Claim,
     LeaseLostError,
     Progress,
+    approve_review,
     claim_next,
     complete,
     fail,
     heartbeat,
     mark_cancelled,
+    note_review_reason,
     recover_expired,
     release,
 )
+from studio_worker.pipeline.gate import automatic_review_blockers
 from studio_worker.runtime.admission import Probes, check_admission
 from studio_worker.runtime.settings import WorkerSettings
 from studio_worker.runtime.stages import (
@@ -223,10 +226,28 @@ class Worker:
             else:
                 complete(conn, stage_id=claim.stage_id, worker_id=worker_id)
                 log.info("stage succeeded", extra=_fields(claim))
+                self._automatic_review(conn, claim.recording_id)
         except LeaseLostError:
             log.warning("lease lost before recording outcome", extra=_fields(claim))
             return
         self._cleanup(conn, claim.recording_id)
+
+    def _automatic_review(self, conn: sqlite3.Connection, recording_id: str) -> None:
+        """Automatic mode skips review only when every gate passes; otherwise explain why."""
+        row = conn.execute(
+            "SELECT status, mode FROM recordings WHERE id = ?", (recording_id,)
+        ).fetchone()
+        if row is None or row["status"] != "AWAITING_REVIEW" or row["mode"] != "automatic":
+            return
+        workspace = self.settings.workspace_dir / recording_id
+        blockers = automatic_review_blockers(workspace)
+        if blockers:
+            reason = "automatic mode needs review: " + "; ".join(blockers)
+            note_review_reason(conn, recording_id=recording_id, reason=reason)
+            log.warning("automatic review blocked", extra={"recording_id": recording_id})
+            return
+        approve_review(conn, recording_id=recording_id, actor="automatic mode")
+        log.info("review approved automatically", extra={"recording_id": recording_id})
 
     def _cleanup(self, conn: sqlite3.Connection, recording_id: str) -> None:
         row = conn.execute("SELECT status FROM recordings WHERE id = ?", (recording_id,)).fetchone()

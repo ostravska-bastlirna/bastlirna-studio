@@ -306,26 +306,27 @@ cd workers/media && uv run pytest tests/pipeline/test_reels_and_metadata.py
 
 ### TASK-011: AI editorial adapter with Ollama and strict validation
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
 - **Depends on:** TASK-003
-- **Files:** `workers/media/ai/`
+- **Files:** `workers/media/studio_worker/ai/`, `workers/media/studio_worker/pipeline/edit_plan.py`, `workers/media/studio_worker/pipeline/gate.py`, `workers/media/studio_worker/jobs/queue.py`, `packages/contracts/src/youtube.ts`, `workers/media/tests/ai/`
 
 Provider interface, Ollama implementation (JSON schema `format`), semantic chunking, per-chunk candidates, merge and global ranking, sentence-ID references, bounded retries, prompt/model/params recorded. Integration with stages waits for TASK-008.
 
 **Acceptance criteria:**
 
-- [ ] Automatic mode passes the review gate only when validation and sync confidence pass; until then `_advance_recording` stops every recording at review.
+- [x] Automatic mode passes the review gate only when validation and sync confidence pass; until then `_advance_recording` stops every recording at review.
 
-- [ ] Python validators re-check cross-field rules the generated models cannot express (`end > start`, `lastWord >= firstWord`, unique lists).
+- [x] Python validators re-check cross-field rules the generated models cannot express (`end > start`, `lastWord >= firstWord`, unique lists).
 
-- [ ] Invalid JSON, out-of-range times, invalid IDs, overlaps, duration violations and fabricated quotes are rejected (tests with fixtures).
-- [ ] Prompt-injection text in a transcript does not change the output schema or trigger actions (test).
+- [x] Invalid JSON, out-of-range times, invalid IDs, overlaps, duration violations and fabricated quotes are rejected (tests with fixtures).
+- [x] Prompt-injection text in a transcript does not change the output schema or trigger actions (test).
 
 **Verification:**
 
 ```bash
 cd workers/media && uv run pytest tests/ai
+RUN_OLLAMA_TESTS=1 AI_PROVIDER=ollama OLLAMA_BASE_URL=... uv run pytest tests/ai -m slow   # opt-in
 ```
 
 **Notes:**
@@ -335,6 +336,7 @@ cd workers/media && uv run pytest tests/ai
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Added criterion for cross-field checks missing from generated Pydantic models.
 - 2026-11-28: Added the automatic-mode review gate criterion (left open by TASK-004).
+- 2026-11-28: Completed. Provider interface with an Ollama client over plain HTTP (`/api/chat`, JSON Schema `format`, `think: false`, no tools); Pydantic response models are both the schema sent to the model and the validator; transcript chunked by sentences, per-chunk analysis plus one final ranking call; candidates referencing unknown IDs, outside 30-60 s, with banned brand terms or with quotes that were not said are dropped; malformed JSON retried with feedback (bounded); unusable output sets `review_required` instead of failing. New `youtube` contract. Minimal `edit_plan` (pause shortening merged with AI cuts). Automatic mode: conservative AI trims and pause cuts approved, top clips selected, review skipped only when AI and sync gates pass (otherwise `status_reason` explains why). Quality of qwen3.5:4b on Czech talks not evaluated (TASK-024); teaser, social copy, article and transcript corrections not implemented (TASK-025).
 
 ### TASK-012: Web app shell with Cloudflare Access authentication and authorization
 
@@ -654,6 +656,57 @@ cd workers/media && uv run pytest tests/pipeline -k persist
 
 - 2026-11-28: Created; found while finishing TASK-010 (no task owned the `persist` stage).
 - 2026-11-28: Completed. Shared `publish()` uploads with checksum verification and upserts the `artifacts` row by object key; previews and the transcript are published by their own stages so review can use them before any final render; `persist` publishes the lecture, reels, subtitles, transcript and metadata. pytest covers the full pipeline to COMPLETED with every object verified in storage, idempotent republishing and a failing upload (retryable, no row, workspace kept).
+
+### TASK-024: Editorial quality of the AI model is measured on real Czech talks
+
+- **Status:** Blocked
+- **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
+- **Depends on:** TASK-011
+- **Files:** `docs/`
+- **Blocker:** Needs real recordings and the server Ollama; owner provides recordings and an approved test budget.
+
+Run the editorial flow with `qwen3.5:4b` (and, for comparison, `qwen3:8b`) on representative talks; record acceptance rate of cuts, clips and chapters, latency and memory. Decide whether the default model is good enough.
+
+**Acceptance criteria:**
+
+- [ ] A short written evaluation with numbers per model and a recommendation.
+
+**Verification:**
+
+```bash
+RUN_OLLAMA_TESTS=1 uv run pytest tests/ai -m slow
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from TASK-011 (the brief forbids assuming quality without testing).
+
+### TASK-025: Teaser, social copy, article and transcript corrections are suggested
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
+- **Depends on:** TASK-011
+- **Files:** `workers/media/studio_worker/ai/`, `packages/contracts/src/`
+
+Remaining AI tasks from the brief: teaser sentences (cold open), social posts in the brand voice, article or structured summary, suggested transcript corrections (vocabulary-based). Each with a contract, validation against the transcript and review.
+
+**Acceptance criteria:**
+
+- [ ] Each output has a contract, cross-checks against the transcript and tests with a scripted provider.
+
+**Verification:**
+
+```bash
+cd workers/media && uv run pytest tests/ai
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from the parts of TASK-011 not done yet.
 
 ## Deferred
 

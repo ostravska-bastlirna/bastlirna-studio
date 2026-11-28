@@ -18,6 +18,7 @@ from studio_worker.contracts.recording import Recording
 from studio_worker.contracts.recording_input import RecordingInput
 from studio_worker.contracts.stage import Stage
 from studio_worker.contracts.transcript import Transcript
+from studio_worker.contracts.youtube import Youtube
 
 FIXTURES = Path(__file__).resolve().parents[3] / "packages" / "contracts" / "fixtures"
 
@@ -30,6 +31,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "recording_input": RecordingInput,
     "stage": Stage,
     "transcript": Transcript,
+    "youtube": Youtube,
 }
 
 
