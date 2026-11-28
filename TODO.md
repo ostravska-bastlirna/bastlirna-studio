@@ -249,22 +249,22 @@ RUN_WHISPER_TESTS=1 uv run pytest tests/pipeline -m slow   # opt-in, downloads t
 
 ### TASK-009: Headless final render produces a valid MP4
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
 - **Depends on:** TASK-008
-- **Files:** `workers/media/pipeline/render.py`
+- **Files:** `workers/media/studio_worker/pipeline/render.py`, `workers/media/studio_worker/pipeline/timeline.py`, `workers/media/tests/pipeline/test_render.py`
 
 FFmpeg filtergraph from approved cuts, offsets and drift, camera/screen or camera-only layout, intro/outro/teaser, final chapters, stream and duration validation. Optional FCPXML artifact.
 
 **Acceptance criteria:**
 
-- [ ] Fixture render duration matches the cut list within one frame; lip-sync check passes.
+- [x] Fixture render duration matches the cut list within one frame; lip-sync check passes.
 - [ ] Verified on one real recording with an approved budget (AC7).
 
 **Verification:**
 
 ```bash
-cd workers/media && uv run pytest tests/render
+cd workers/media && uv run pytest tests/pipeline/test_render.py
 ```
 
 **Notes:**
@@ -273,6 +273,8 @@ cd workers/media && uv run pytest tests/render
 
 - 2026-11-28: Created from PLAN.md, blocked on Q1.
 - 2026-11-28: Unblocked: Q1 resolved.
+- 2026-11-28: Started. Segment-wise H.264 render with identical encoder settings joined without re-encoding, single-pass audio from the clean main audio, optional intro/outro normalized to 1080p30, chapters mapped to final-video time and embedded, output validation (codecs, 1920x1080, 30 fps, AAC 48 kHz, durations, chapters). Sources with sync confidence `none` are refused unless confirmed in `sync_overrides.json`.
+- 2026-11-28: Test with flash/beep markers and an exaggerated 1 % drift found a one-frame shift per segment: `setpts=PTS-STARTPTS` after an accurate seek moved frames earlier. Fixed; markers now land within 7 ms of their audio (frame grid). The camera+screen layout is derived from the brand manual and awaits Q11. Real-recording verification (AC7) not done yet; FCPXML export not implemented.
 
 ### TASK-010: Reels, check and metadata stages
 
@@ -512,6 +514,8 @@ pnpm test:e2e:full
 
 **Acceptance criteria:**
 
+- [ ] The worker image ships FFmpeg 7 or newer with libass (render uses `-/filter_complex`).
+
 - [ ] Whisper models are provisioned without internet access from the worker (baked into the image or a one-shot download into a models volume); `WHISPER_OFFLINE=1` in production.
 
 - [ ] Pinned images, limits, PID limits, health checks, log rotation, non-root, only web on the external network (`docker compose config` + inspect script).
@@ -532,6 +536,7 @@ docker compose config --quiet && scripts/check-compose-limits.sh
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Unblocked: no Komodo (Q4), shared network name confirmed (Q9), Cloudflare Access (Q3). Deployment follows existing conventions: GitHub Actions + GHCR + deploy script.
 - 2026-11-28: Added Whisper model provisioning (worker network is internal-only).
+- 2026-11-28: Added the FFmpeg 7+ requirement from the render stage.
 
 ### TASK-020: CI workflow ready for the owner-registered self-hosted runner
 
@@ -619,6 +624,8 @@ cd workers/media && uv run pytest tests/test_observability.py
 - 2026-11-28: Created on request ("Sentry everywhere with logs"). Worker part implemented with sentry-sdk 2.75.0 (newest release older than two weeks); `data_collection` replaces the deprecated `send_default_pii`. Web part waits for TASK-012.
 
 ## Deferred
+
+- Optional FCPXML export of the approved edit for manual finishing in DaVinci Resolve.
 
 - Visual sync for silent screen recordings (slide changes seen by the camera); until then such screens get confidence `none` and need review.
 - Placing paused screen-recording parts on the timeline (gaps) instead of joining them back to back.

@@ -47,7 +47,8 @@ def ffmpeg(
 
 def probe(ctx: StageContext, path: Path, output: Path) -> dict[str, Any]:
     ctx.run(
-        [tool("ffprobe"), "-v", "error", "-show_format", "-show_streams", "-of", "json",
+        [tool("ffprobe"), "-v", "error", "-show_format", "-show_streams", "-show_chapters",
+         "-of", "json",
          "-o", str(output), str(path)],
         log_name=f"probe-{path.stem}",
     )  # fmt: skip
