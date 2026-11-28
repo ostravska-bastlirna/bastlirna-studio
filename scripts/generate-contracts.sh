@@ -25,6 +25,6 @@ uv run --frozen datamodel-codegen \
   --snake-case-field \
   --collapse-root-models \
   --formatters ruff-format
-cp "$ROOT/packages/contracts/generated/state_machine.py" "$OUT/state_machine.py"
+cp "$ROOT"/packages/contracts/generated/*.py "$OUT"/
 uv run --frozen ruff format --quiet "$OUT"
 uv run --frozen ruff check --quiet --fix "$OUT"

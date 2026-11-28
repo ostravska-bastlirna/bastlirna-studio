@@ -2,6 +2,7 @@ import {
   artifactSchema,
   editDecisionListSchema,
   highlightListSchema,
+  objectKeyFor,
   objectKeySchema,
   recordingInputSchema,
   stageSchema,
@@ -140,5 +141,32 @@ describe('time ranges', () => {
         highlights: [{ ...highlight, startSentenceId: '10' }],
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('objectKeyFor', () => {
+  it('builds keys for every storage area', () => {
+    expect(
+      objectKeyFor({
+        recordingId: RECORDING_ID,
+        area: 'originals',
+        segments: ['camera', 'part-01.mp4'],
+      }),
+    ).toBe(`recordings/${RECORDING_ID}/originals/camera/part-01.mp4`);
+  });
+
+  it.each([[['..', 'x']], [['camera/../x']], [['Camera.MP4']], [[]], [['.hidden']]])(
+    'rejects unsafe segments %j',
+    (segments) => {
+      expect(() =>
+        objectKeyFor({ recordingId: RECORDING_ID, area: 'outputs', segments }),
+      ).toThrow();
+    },
+  );
+
+  it('rejects a foreign recording id', () => {
+    expect(() =>
+      objectKeyFor({ recordingId: '../other', area: 'outputs', segments: ['x'] }),
+    ).toThrow();
   });
 });

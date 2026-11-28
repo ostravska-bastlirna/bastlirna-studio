@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Bastlírna Studio media worker"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "boto3>=1.44.13",
     "pydantic>=2.14.4",
 ]
 
@@ -22,7 +23,7 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PTH", "N"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "S106", "S108"]
 # Generated from packages/contracts (pnpm contracts:generate); long Literal lines are not wrapped.
 "studio_worker/contracts/**" = ["E501"]
 
@@ -41,6 +42,7 @@ markers = [
 
 [dependency-groups]
 dev = [
+    "boto3-stubs[s3]>=1.44.13",
     "datamodel-code-generator>=0.104.0",
     "mypy>=2.4.1",
     "pytest>=9.2.0",

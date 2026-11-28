@@ -1,0 +1,12 @@
+# Local development override. Publishes RustFS on loopback only so the web app and the
+# worker can run on the host. Never use this file in production.
+services:
+  rustfs:
+    networks:
+      dev: {}
+    ports:
+      - '127.0.0.1:${STUDIO_DEV_RUSTFS_PORT:-19000}:9000'
+
+networks:
+  dev:
+    name: bastlirna-studio-dev

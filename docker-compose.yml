@@ -1,0 +1,63 @@
+# Bastlírna Studio production stack. Services are added task by task (TODO.md).
+# Host, network and credential values come from the environment (.env.example);
+# nothing here may name another stack's resources.
+name: bastlirna-studio
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+services:
+  rustfs:
+    # Pinned tag and digest; upgrade deliberately (docs: DEPLOY.md once it exists).
+    image: rustfs/rustfs:1.0.5@sha256:b81d16a90ee25bd9511280127ca1471788c6e874cf0f0da759645f46b2dc1d74
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      # The admin console is not needed and must never be reachable.
+      RUSTFS_CONSOLE_ENABLE: 'false'
+      RUSTFS_OBS_LOGGER_LEVEL: warn
+    volumes:
+      - rustfs-data:/data
+      - rustfs-logs:/logs
+    networks:
+      internal:
+        aliases:
+          - bastlirna-studio-rustfs
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:9000/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    cpus: 0.75
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging: *logging
+
+volumes:
+  rustfs-data:
+    name: bastlirna-studio-rustfs-data
+  rustfs-logs:
+    name: bastlirna-studio-rustfs-logs
+
+networks:
+  # Storage and processing only; no route to the outside world.
+  internal:
+    name: bastlirna-studio-internal
+    internal: true

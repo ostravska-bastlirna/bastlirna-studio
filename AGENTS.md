@@ -34,6 +34,8 @@ Internal media postproduction tool for Ostravská Bastlírna meetup recordings. 
 | All gates | `pnpm check` |
 | TypeScript | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` |
 | Python worker | `pnpm worker:lint`, `pnpm worker:test` |
+| Compose | `pnpm compose:check` validates `docker-compose.yml` and `compose.dev.yaml` |
+| Local storage | `docker compose -f docker-compose.yml -f compose.dev.yaml up -d --wait rustfs` (needs `.env` from `.env.example`) |
 | Contracts | `pnpm contracts:generate` after changing `packages/contracts/src`; `pnpm contracts:check` fails on stale output |
 
 Contracts: edit only the Zod sources in `packages/contracts/src`. `packages/contracts/schemas`, `packages/contracts/fixtures`, `packages/contracts/generated` and `workers/media/studio_worker/contracts` are generated — never edit them by hand.
@@ -44,4 +46,4 @@ Tooling notes:
 - ESLint 10 without `eslint-plugin-import` (not compatible with ESLint 10); only deep relative imports (`../../*`) are restricted.
 - Markdown is excluded from Prettier to keep documentation tables stable.
 - SQLite access: `better-sqlite3` in `packages/db` (owns migrations in `packages/db/migrations`, applied by the web app), Python `sqlite3` in `workers/media/studio_worker/jobs` (checks `MIN_SCHEMA_VERSION`, never migrates). Every queue mutation uses `BEGIN IMMEDIATE`. A new migration bumps `MIN_SCHEMA_VERSION` only when the worker needs it.
-- Python integration tests that call pnpm are marked `integration`.
+- Python integration tests that call pnpm or Docker are marked `integration` and skip when the tool is missing. RustFS tests start a throwaway container with the image pinned in `docker-compose.yml`.

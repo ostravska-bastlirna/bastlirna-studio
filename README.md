@@ -2,17 +2,19 @@
 
 Internal postproduction tool for Ostravská Bastlírna meetup recordings: upload camera, microphone and screen recordings, process them on a self-hosted worker, review AI suggestions and render the final lecture video, reels, subtitles and metadata.
 
-> Status: early development. Only the workspace tooling exists. Nothing below "Planned" is implemented yet.
+> Status: early development. Only what is listed under "Implemented" exists; nothing can be deployed yet.
 
 ## Implemented
 
 - pnpm workspace (`pnpm@11.6.0`, Node.js 22+) with strict TypeScript 6.0, ESLint 10, Prettier, Jest, Husky and commitlint.
-- `packages/contracts`: recording status contract (first shared type).
-- `workers/media`: Python 3.12 project managed by uv with Ruff, mypy (strict) and pytest; workspace path containment helper.
+- `packages/contracts`: Zod contracts, state machine and stage plan, exported to JSON Schema and Python.
+- `packages/db`: SQLite migrations, migration runner and recording repository.
+- `workers/media`: Python 3.12 project (uv, Ruff, strict mypy, pytest) with the SQLite job queue, path containment and the RustFS storage layer.
+- `docker-compose.yml`: dedicated RustFS on an internal network with enforced limits (`compose.dev.yaml` publishes it on loopback for local development).
 
 ## Planned
 
-Web app, uploads, RustFS storage, job queue, media pipeline, AI suggestions, review, rendering, deployment and monitoring. See [PLAN.md](PLAN.md) and [TODO.md](TODO.md).
+Web app, uploads, worker runtime, media pipeline, AI suggestions, review, rendering, deployment and monitoring. See [PLAN.md](PLAN.md) and [TODO.md](TODO.md).
 
 ## Local development
 

@@ -129,23 +129,23 @@ pnpm --filter @studio/db test && pnpm --filter @studio/contracts test && (cd wor
 
 ### TASK-005: Dedicated RustFS and storage layer
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § Security considerations](PLAN.md#security-considerations)
 - **Depends on:** TASK-002
-- **Files:** `docker-compose.yml`, `infra/docker/rustfs-init/`, `workers/media/storage/`, `apps/web/src/lib/integrations/storage/`
+- **Files:** `docker-compose.yml`, `compose.dev.yaml`, `.env.example`, `packages/contracts/src/artifact.ts`, `workers/media/studio_worker/storage/`, `workers/media/tests/storage/`
 
-Pinned RustFS image as `bastlirna-studio-rustfs` on the internal network only, idempotent bucket init, private policy, ID-based object keys, streaming upload/download with checksums.
+Pinned RustFS image (tag + digest) as alias `bastlirna-studio-rustfs` on the internal network only, idempotent bucket init (`python -m studio_worker.storage.init`), private bucket, ID-based object keys shared with TypeScript (`objectKeyFor`), streaming upload/download with SHA-256 verification. The web-side storage client is added with uploads (TASK-013).
 
 **Acceptance criteria:**
 
-- [ ] No host ports; not attached to the shared proxy network (`docker compose config`).
-- [ ] Anonymous access is denied (test).
-- [ ] Keys are only `recordings/{id}/…`; path traversal in names is impossible.
+- [x] No host ports; not attached to the shared proxy network (`docker compose config`).
+- [x] Anonymous access is denied (test).
+- [x] Keys are only `recordings/{id}/…`; path traversal in names is impossible.
 
 **Verification:**
 
 ```bash
-docker compose config --quiet && (cd workers/media && uv run pytest tests/storage)
+pnpm compose:check && (cd workers/media && uv run pytest tests/storage)
 ```
 
 **Notes:**
@@ -153,6 +153,9 @@ docker compose config --quiet && (cd workers/media && uv run pytest tests/storag
 **History:**
 
 - 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Started. Pinned rustfs/rustfs 1.0.5 (2026-11-10; 1.0.6 and 1.0.7 are younger than two weeks).
+- 2026-11-28: First integration run failed: root-owned tmpfs prevented the non-root RustFS user from writing /data. Test tmpfs mounts now use uid/gid 10001; named volumes inherit that ownership from the image.
+- 2026-11-28: Completed. pytest 70/70 including 7 tests against a hardened RustFS container (round trip, multipart, checksum mismatch, anonymous and wrong-credential denial, public policy removal). Compose smoke test: healthy, read-only, cap_drop ALL, 1 GiB, 0.75 CPU, 256 PIDs, log rotation, port only on 127.0.0.1 in the dev override, internal network, console not listening.
 
 ### TASK-006: Worker runtime with resource bounds, admission and recovery
 
@@ -566,6 +569,8 @@ pnpm --filter web test -- metrics
 - 2026-11-28: Scope extended with dedicated Prometheus (Q7).
 
 ## Deferred
+
+- Scoped RustFS access keys for web and worker instead of the instance root key (the instance is dedicated to Studio; hardening follow-up before production).
 
 - Anthropic/OpenAI-compatible providers (interface only).
 - Optional GPU path for faster-whisper and NVENC after a GPU-sharing decision (Q8).
