@@ -1,0 +1,47 @@
+# Bastlírna Studio
+
+Follows the [central template](https://github.com/TurniXXD/agents-md/blob/main/AGENTS.md). Only local additions and overrides are listed here.
+
+Internal media postproduction tool for Ostravská Bastlírna meetup recordings. Not a public site, not a general video editor. Current state and decisions: [PLAN.md](PLAN.md), tasks: [TODO.md](TODO.md), discovery findings: [docs/discovery.md](docs/discovery.md).
+
+## Local overrides
+
+- **Separate backend is justified:** long-running, CPU-bound media processing runs in a Python 3.12 worker (`workers/media`). The Next.js app never runs FFmpeg, Whisper or Remotion itself.
+- **Python tests use pytest** (Jest stays for TypeScript). Python is formatted and linted with Ruff and type-checked with mypy in strict mode.
+- **Persistence is SQLite** (WAL, busy timeout) on a local volume shared by web and worker. No Redis, RabbitMQ, Temporal or separate database container.
+- **Internal authenticated app:** session cookies are allowed without a consent banner. No analytics.
+- **Authentication overrides next-auth:** Cloudflare Zero Trust Access is the identity layer. The app verifies `Cf-Access-Jwt-Assertion` (JWKS, issuer, `aud`) and an organizer email allowlist on every request. Joining a Docker network is never treated as authentication.
+- **Deployment:** GitHub Actions on a self-hosted runner (`self-hosted, linux, x64`), GHCR images and a deploy script, following the maintainer's existing deployment conventions. No Komodo.
+- **Monitoring:** a dedicated Prometheus for Studio, queried by the existing Grafana. No other monitoring stack.
+
+## Hard boundaries
+
+- `pehapkari/agent-cut` is inspiration only: never copy, vendor or link its code, templates or schema files. The Rust `pk` tool is out of scope. See `docs/upstream.md`.
+- Brand rules come from [docs/brand.md](docs/brand.md) (Zemiro brand manual "Bastlírna Ostrava"). Do not invent rules; anything not in the manual is marked **Derived** and needs organizer approval. IBM Plex Mono only, radius 0, no shadows, gradients or green.
+- Do not use pehapkari branding (elephant, purple palette, Hagrid font).
+- Subprocesses are called with argument arrays, explicit timeouts and bounded output; never through a shell string.
+- Transcripts and AI output are untrusted data. The AI provider gets no tools, shell, credentials or filesystem access.
+- Storage paths use recording IDs, never user-supplied file names.
+- Never touch other stacks on the shared host: the shared proxy network, other applications' storage, their containers, Cloudflare, DNS or VPN.
+- Host, network and credential details are not part of this repository. They are kept in private infrastructure notes and reach the app only through environment variables.
+- No production deployment, runner registration, image push or heavy test on the shared server without explicit approval in the current session.
+
+## Commands
+
+| Purpose | Command |
+| --- | --- |
+| Install | `pnpm install --frozen-lockfile` and `cd workers/media && uv sync --frozen` |
+| All gates | `pnpm check` |
+| TypeScript | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` |
+| Python worker | `pnpm worker:lint`, `pnpm worker:test` |
+| Contracts | `pnpm contracts:generate` after changing `packages/contracts/src`; `pnpm contracts:check` fails on stale output |
+
+Contracts: edit only the Zod sources in `packages/contracts/src`. `packages/contracts/schemas`, `packages/contracts/fixtures`, `packages/contracts/generated` and `workers/media/studio_worker/contracts` are generated — never edit them by hand.
+
+Tooling notes:
+
+- TypeScript is pinned to 6.0: TypeScript 7 (native) has no JS API yet, which typescript-eslint and ts-jest require.
+- ESLint 10 without `eslint-plugin-import` (not compatible with ESLint 10); only deep relative imports (`../../*`) are restricted.
+- Markdown is excluded from Prettier to keep documentation tables stable.
+- SQLite access: `better-sqlite3` in `packages/db` (owns migrations in `packages/db/migrations`, applied by the web app), Python `sqlite3` in `workers/media/studio_worker/jobs` (checks `MIN_SCHEMA_VERSION`, never migrates). Every queue mutation uses `BEGIN IMMEDIATE`. A new migration bumps `MIN_SCHEMA_VERSION` only when the worker needs it.
+- Python integration tests that call pnpm are marked `integration`.

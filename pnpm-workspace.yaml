@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+allowBuilds:
+  # Optional file watcher for Jest; prebuilt binaries are enough.
+  '@parcel/watcher': false
+  # tsx uses the prebuilt platform package; the postinstall check is not needed.
+  esbuild: false
+  # Downloads the prebuilt native SQLite binding (falls back to node-gyp).
+  better-sqlite3: true

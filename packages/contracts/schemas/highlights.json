@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "highlights": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^H[0-9]{2,}$"
+          },
+          "slug": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "startSentenceId": {
+            "type": "string",
+            "pattern": "^S[0-9]{4,}$"
+          },
+          "endSentenceId": {
+            "type": "string",
+            "pattern": "^S[0-9]{4,}$"
+          },
+          "start": {
+            "type": "number",
+            "minimum": 0
+          },
+          "end": {
+            "type": "number",
+            "minimum": 0
+          },
+          "hook": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 2200
+          },
+          "keywords": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "selected": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "startSentenceId",
+          "endSentenceId",
+          "start",
+          "end",
+          "hook",
+          "title",
+          "caption",
+          "keywords",
+          "selected"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "highlights"
+  ],
+  "additionalProperties": false,
+  "$id": "urn:bastlirna-studio:schema:highlights",
+  "title": "highlights"
+}

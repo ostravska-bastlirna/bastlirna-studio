@@ -1,0 +1,94 @@
+{
+  "valid": [
+    {
+      "eventName": "Bastlírna #2",
+      "eventDate": "2026-12-16",
+      "talkTitle": "Jak jsem postavil meteostanici",
+      "speakerName": "Jana Nováková",
+      "language": "cs",
+      "vocabulary": [
+        "ESP32",
+        "MQTT"
+      ],
+      "consentConfirmed": true,
+      "profile": "camera_mic",
+      "mode": "review",
+      "outputs": [
+        "lecture_video",
+        "transcript"
+      ],
+      "id": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DE",
+      "status": "QUEUED",
+      "createdAt": "2026-11-28T16:00:00Z",
+      "updatedAt": "2026-11-28T16:05:00+01:00"
+    }
+  ],
+  "invalid": [
+    {
+      "eventName": "Bastlírna #2",
+      "eventDate": "2026-12-16",
+      "talkTitle": "Jak jsem postavil meteostanici",
+      "speakerName": "Jana Nováková",
+      "language": "cs",
+      "vocabulary": [
+        "ESP32",
+        "MQTT"
+      ],
+      "consentConfirmed": true,
+      "profile": "camera_mic",
+      "mode": "review",
+      "outputs": [
+        "lecture_video",
+        "transcript"
+      ],
+      "id": "x",
+      "status": "QUEUED",
+      "createdAt": "2026-11-28T16:00:00Z",
+      "updatedAt": "2026-11-28T16:05:00+01:00"
+    },
+    {
+      "eventName": "Bastlírna #2",
+      "eventDate": "2026-12-16",
+      "talkTitle": "Jak jsem postavil meteostanici",
+      "speakerName": "Jana Nováková",
+      "language": "cs",
+      "vocabulary": [
+        "ESP32",
+        "MQTT"
+      ],
+      "consentConfirmed": true,
+      "profile": "camera_mic",
+      "mode": "review",
+      "outputs": [
+        "lecture_video",
+        "transcript"
+      ],
+      "id": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DE",
+      "status": "DONE",
+      "createdAt": "2026-11-28T16:00:00Z",
+      "updatedAt": "2026-11-28T16:05:00+01:00"
+    },
+    {
+      "eventName": "Bastlírna #2",
+      "eventDate": "2026-12-16",
+      "talkTitle": "Jak jsem postavil meteostanici",
+      "speakerName": "Jana Nováková",
+      "language": "cs",
+      "vocabulary": [
+        "ESP32",
+        "MQTT"
+      ],
+      "consentConfirmed": true,
+      "profile": "camera_mic",
+      "mode": "review",
+      "outputs": [
+        "lecture_video",
+        "transcript"
+      ],
+      "id": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DE",
+      "status": "QUEUED",
+      "createdAt": "2026-11-28T16:00:00Z",
+      "updatedAt": "yesterday"
+    }
+  ]
+}

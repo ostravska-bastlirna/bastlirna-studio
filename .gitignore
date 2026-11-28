@@ -1,0 +1,44 @@
+# Shared OS / editor / environment
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+*.log
+
+# Next.js app
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Node.js
+node_modules/
+dist/
+build/
+coverage/
+.pnpm-store/
+pnpm-debug.log*
+
+# Python worker
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Local runtime data (SQLite, media, workspaces, test artifacts)
+/data/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+workers/media/.workspace/
+test-results/
+playwright-report/

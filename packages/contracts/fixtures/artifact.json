@@ -1,0 +1,39 @@
+{
+  "valid": [
+    {
+      "id": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DF",
+      "recordingId": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DE",
+      "kind": "original_camera",
+      "objectKey": "recordings/01JDZ8Q6V3W2X4Y5Z6A7B8C9DE/originals/camera/part-01.mp4",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sizeBytes": 1024,
+      "contentType": "video/mp4",
+      "available": true,
+      "createdAt": "2026-11-28T17:00:00Z"
+    }
+  ],
+  "invalid": [
+    {
+      "id": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DF",
+      "recordingId": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DE",
+      "kind": "original_camera",
+      "objectKey": "recordings/01JDZ8Q6V3W2X4Y5Z6A7B8C9DE/originals/../x.mp4",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "sizeBytes": 1024,
+      "contentType": "video/mp4",
+      "available": true,
+      "createdAt": "2026-11-28T17:00:00Z"
+    },
+    {
+      "id": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DF",
+      "recordingId": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DE",
+      "kind": "original_camera",
+      "objectKey": "recordings/01JDZ8Q6V3W2X4Y5Z6A7B8C9DE/originals/camera/part-01.mp4",
+      "sha256": "not-a-hash",
+      "sizeBytes": 1024,
+      "contentType": "video/mp4",
+      "available": true,
+      "createdAt": "2026-11-28T17:00:00Z"
+    }
+  ]
+}

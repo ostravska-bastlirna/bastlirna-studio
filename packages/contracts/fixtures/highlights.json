@@ -1,0 +1,46 @@
+{
+  "valid": [
+    {
+      "version": 1,
+      "highlights": [
+        {
+          "id": "H01",
+          "slug": "meteostanice-za-stovku",
+          "startSentenceId": "S0010",
+          "endSentenceId": "S0014",
+          "start": 300,
+          "end": 345,
+          "hook": "Meteostanice za stovku",
+          "title": "Meteostanice za stovku",
+          "caption": "Jak postavit meteostanici z ESP32.",
+          "keywords": [
+            "ESP32"
+          ],
+          "selected": false
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "version": 1,
+      "highlights": [
+        {
+          "id": "H01",
+          "slug": "meteostanice-za-stovku",
+          "startSentenceId": "10",
+          "endSentenceId": "S0014",
+          "start": 300,
+          "end": 345,
+          "hook": "Meteostanice za stovku",
+          "title": "Meteostanice za stovku",
+          "caption": "Jak postavit meteostanici z ESP32.",
+          "keywords": [
+            "ESP32"
+          ],
+          "selected": false
+        }
+      ]
+    }
+  ]
+}

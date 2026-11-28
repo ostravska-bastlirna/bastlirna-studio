@@ -1,0 +1,79 @@
+{
+  "valid": [
+    {
+      "eventName": "Bastlírna #2",
+      "eventDate": "2026-12-16",
+      "talkTitle": "Jak jsem postavil meteostanici",
+      "speakerName": "Jana Nováková",
+      "language": "cs",
+      "vocabulary": [
+        "ESP32",
+        "MQTT"
+      ],
+      "consentConfirmed": true,
+      "profile": "camera_mic",
+      "mode": "review",
+      "outputs": [
+        "lecture_video",
+        "transcript"
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "eventName": "Bastlírna #2",
+      "eventDate": "2026-12-16",
+      "talkTitle": "Jak jsem postavil meteostanici",
+      "speakerName": "Jana Nováková",
+      "language": "cs",
+      "vocabulary": [
+        "ESP32",
+        "MQTT"
+      ],
+      "consentConfirmed": false,
+      "profile": "camera_mic",
+      "mode": "review",
+      "outputs": [
+        "lecture_video",
+        "transcript"
+      ]
+    },
+    {
+      "eventName": "Bastlírna #2",
+      "eventDate": "2026-12-16",
+      "talkTitle": "Jak jsem postavil meteostanici",
+      "speakerName": "Jana Nováková",
+      "language": "cs",
+      "vocabulary": [
+        "ESP32",
+        "MQTT"
+      ],
+      "consentConfirmed": true,
+      "profile": "webcam_only",
+      "mode": "review",
+      "outputs": [
+        "lecture_video",
+        "transcript"
+      ]
+    },
+    {
+      "eventName": "Bastlírna #2",
+      "eventDate": "2026-12-16",
+      "talkTitle": "Jak jsem postavil meteostanici",
+      "speakerName": "Jana Nováková",
+      "language": "cs",
+      "vocabulary": [
+        "ESP32",
+        "MQTT"
+      ],
+      "consentConfirmed": true,
+      "profile": "camera_mic",
+      "mode": "review",
+      "outputs": [
+        "lecture_video",
+        "transcript"
+      ],
+      "status": "COMPLETED"
+    }
+  ]
+}

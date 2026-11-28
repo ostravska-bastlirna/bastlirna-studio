@@ -1,0 +1,66 @@
+{
+  "valid": [
+    {
+      "id": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DF",
+      "recordingId": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DE",
+      "name": "transcript",
+      "status": "running",
+      "attempt": 1,
+      "leaseOwner": "worker-1",
+      "leaseExpiresAt": "2026-11-28T18:00:00Z",
+      "heartbeatAt": "2026-11-28T17:59:30Z",
+      "startedAt": "2026-11-28T17:50:00Z",
+      "finishedAt": null,
+      "cancelRequested": false,
+      "progress": {
+        "completed": 120,
+        "total": 2700,
+        "unit": "seconds"
+      },
+      "error": null,
+      "pipelineVersion": "0.1.0"
+    }
+  ],
+  "invalid": [
+    {
+      "id": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DF",
+      "recordingId": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DE",
+      "name": "upload_to_youtube",
+      "status": "running",
+      "attempt": 1,
+      "leaseOwner": "worker-1",
+      "leaseExpiresAt": "2026-11-28T18:00:00Z",
+      "heartbeatAt": "2026-11-28T17:59:30Z",
+      "startedAt": "2026-11-28T17:50:00Z",
+      "finishedAt": null,
+      "cancelRequested": false,
+      "progress": {
+        "completed": 120,
+        "total": 2700,
+        "unit": "seconds"
+      },
+      "error": null,
+      "pipelineVersion": "0.1.0"
+    },
+    {
+      "id": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DF",
+      "recordingId": "01JDZ8Q6V3W2X4Y5Z6A7B8C9DE",
+      "name": "transcript",
+      "status": "running",
+      "attempt": -1,
+      "leaseOwner": "worker-1",
+      "leaseExpiresAt": "2026-11-28T18:00:00Z",
+      "heartbeatAt": "2026-11-28T17:59:30Z",
+      "startedAt": "2026-11-28T17:50:00Z",
+      "finishedAt": null,
+      "cancelRequested": false,
+      "progress": {
+        "completed": 120,
+        "total": 2700,
+        "unit": "seconds"
+      },
+      "error": null,
+      "pipelineVersion": "0.1.0"
+    }
+  ]
+}

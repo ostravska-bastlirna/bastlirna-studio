@@ -1,0 +1,34 @@
+{
+  "valid": [
+    {
+      "version": 1,
+      "decisions": [
+        {
+          "id": "E001",
+          "type": "trim",
+          "start": 0,
+          "end": 152.4,
+          "reason": "příprava před začátkem",
+          "source": "ai",
+          "status": "proposed"
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "version": 1,
+      "decisions": [
+        {
+          "id": "E001",
+          "type": "delete_all",
+          "start": 0,
+          "end": 152.4,
+          "reason": "příprava před začátkem",
+          "source": "ai",
+          "status": "proposed"
+        }
+      ]
+    }
+  ]
+}

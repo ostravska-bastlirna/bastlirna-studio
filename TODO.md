@@ -1,0 +1,571 @@
+# TODO: Bastlírna Studio MVP
+
+> Source plan: [PLAN.md](PLAN.md)
+> Last synced with plan and code: 2026-11-28
+
+Repository contains only planning documents. Target: the MVP in PLAN.md. Pipeline stages are implemented in our own Python (agent-cut is inspiration only). The Bastlírna brand manual is available in docs/brand.md; video branding is derived and needs approval on one sample (Q11).
+
+## Open decisions
+
+| ID | Decision | Blocks |
+| --- | --- | --- |
+| Q10 | Free space on the Docker host filesystem (private notes) | TASK-006 production thresholds |
+| Q11 | Approval of derived video branding on one sample | TASK-016 |
+
+## Tasks
+
+### TASK-001: Discovery, PLAN.md and TODO.md exist
+
+- **Status:** Completed
+- **Plan:** [PLAN.md § Current implementation](PLAN.md#current-implementation)
+- **Depends on:** none
+- **Files:** `docs/discovery.md`, `AGENTS.md`, `PLAN.md`, `TODO.md`
+
+Read-only discovery of agents-md, agent-cut, the existing deployment conventions and Zemiro.
+
+**Acceptance criteria:**
+
+- [x] Reuse, Linux, licensing, infrastructure and resource assessments are written with sources.
+- [x] Blockers are recorded as open questions.
+
+**Verification:**
+
+```bash
+agents-md todo-lint TODO.md
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created and completed.
+
+### TASK-002: Monorepo workspace builds and lints
+
+- **Status:** Completed
+- **Plan:** [PLAN.md § Proposed architecture](PLAN.md#proposed-architecture)
+- **Depends on:** TASK-001
+- **Files:** `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `tsconfig.base.json`, `.gitignore`, `.prettierrc.json`, `.prettierignore`, `.husky/`, `commitlint.config.cjs`, `eslint.config.mjs`, `packages/contracts/`, `workers/media/pyproject.toml`, `workers/media/uv.lock`, `workers/media/studio_worker/`, `workers/media/tests/`, `README.md`
+
+pnpm@11.6.0 workspace (`apps/*`, `packages/*`), Python project with uv, Ruff, mypy, pytest; boilerplate from agents-md copied selectively.
+
+**Acceptance criteria:**
+
+- [x] `pnpm install --frozen-lockfile`, `pnpm lint`, `pnpm typecheck` pass on an empty app.
+- [x] `uv run pytest`, `uv run ruff check`, `uv run mypy` pass in `workers/media`.
+
+**Verification:**
+
+```bash
+pnpm install --frozen-lockfile && pnpm check
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Started.
+- 2026-11-28: First `pnpm add` resolved TypeScript 7.0.2 (no JS API, breaks typescript-eslint and ts-jest) and ESLint 10 (incompatible with eslint-plugin-import); pinned TypeScript ~6.0 and dropped eslint-plugin-import.
+- 2026-11-28: Completed. `pnpm install --frozen-lockfile && pnpm check` passed: ESLint, Prettier, tsc, Jest 3/3, Ruff, mypy strict, pytest 13/13.
+
+### TASK-003: Shared contracts define recordings, stages, artifacts and editorial files
+
+- **Status:** Completed
+- **Plan:** [PLAN.md § State machine](PLAN.md#state-machine)
+- **Depends on:** TASK-002
+- **Files:** `packages/contracts/`, `scripts/generate-contracts.sh`, `workers/media/studio_worker/contracts/`, `workers/media/tests/test_contracts_parity.py`
+
+Zod contracts for recording input, recording, stage, artifact, transcript, edit decisions and highlights, exported to JSON Schema and generated into Pydantic models (PLAN.md D9). Job events and the remaining editorial files (teaser, chapters, social, article, subtitle fixes) are added with the tasks that produce them (TASK-011, TASK-010).
+
+**Acceptance criteria:**
+
+- [x] TS and Python validate the same fixtures identically.
+- [x] Generation is deterministic; `pnpm contracts:check` detects drift (wired into CI by TASK-020).
+
+**Verification:**
+
+```bash
+pnpm contracts:check && pnpm check
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+- 2026-11-28: `packages/contracts` skeleton with the recording status list exists (created with TASK-002); JSON Schema source of truth and generation still pending.
+- 2026-11-28: Started. Switched from JSON Schema-first to Zod-first (PLAN.md D9).
+- 2026-11-28: Completed. `pnpm check` passed (Jest 38/38, pytest 34/34, ESLint, Prettier, tsc, Ruff, mypy); two consecutive `pnpm contracts:generate` runs produced identical output.
+
+### TASK-004: SQLite schema and job state machine with atomic claims
+
+- **Status:** Completed
+- **Plan:** [PLAN.md § State machine](PLAN.md#state-machine)
+- **Depends on:** TASK-003
+- **Files:** `packages/db/`, `packages/contracts/src/state-machine.ts`, `workers/media/studio_worker/jobs/`, `workers/media/studio_worker/contracts/state_machine.py`, `workers/media/tests/jobs/`
+
+WAL, busy timeout, versioned migrations, recording and stage tables, transition guards, `BEGIN IMMEDIATE` claims, leases, heartbeats, cancellation flags, downstream invalidation.
+
+**Acceptance criteria:**
+
+- [x] Illegal transitions are rejected in both languages.
+- [x] Two concurrent claimers never claim the same stage (test).
+- [x] Expired lease is reclaimed; succeeded stages are not rerun.
+
+**Verification:**
+
+```bash
+pnpm --filter @studio/db test && pnpm --filter @studio/contracts test && (cd workers/media && uv run pytest tests/jobs)
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Started. Chose better-sqlite3 over node:sqlite (experimental in Node.js 24).
+- 2026-11-28: Completed. Shared state machine and stage plan in contracts (Python copy generated); migration 0001 with STRICT tables and CHECK constraints; TS repository (create, upload start, idempotent submit, cancel, retry of failed stages only, explicit invalidation); Python queue (claim, heartbeat, complete, fail with attempt budget, cancel, lease recovery). `pnpm check` passed: Jest 70/70, pytest 46/46 including a 4-process claim race and a TS→Python cross-language test.
+
+### TASK-005: Dedicated RustFS and storage layer
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Security considerations](PLAN.md#security-considerations)
+- **Depends on:** TASK-002
+- **Files:** `docker-compose.yml`, `infra/docker/rustfs-init/`, `workers/media/storage/`, `apps/web/src/lib/integrations/storage/`
+
+Pinned RustFS image as `bastlirna-studio-rustfs` on the internal network only, idempotent bucket init, private policy, ID-based object keys, streaming upload/download with checksums.
+
+**Acceptance criteria:**
+
+- [ ] No host ports; not attached to the shared proxy network (`docker compose config`).
+- [ ] Anonymous access is denied (test).
+- [ ] Keys are only `recordings/{id}/…`; path traversal in names is impossible.
+
+**Verification:**
+
+```bash
+docker compose config --quiet && (cd workers/media && uv run pytest tests/storage)
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+
+### TASK-006: Worker runtime with resource bounds, admission and recovery
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
+- **Depends on:** TASK-004, TASK-005
+- **Files:** `workers/media/`
+
+Single-concurrency loop, heartbeats, graceful SIGTERM, per-stage timeouts, process-group kill, bounded log capture, `nice`/`ionice`, thread env limits, disk/memory admission checks, workspace quota and cleanup. Stages are pluggable; a fake stage set is used until TASK-008.
+
+**Acceptance criteria:**
+
+- [ ] Cancel kills the whole process tree (test).
+- [ ] Below `MIN_FREE_DISK_GB` jobs stay queued (test).
+- [ ] Restart mid-stage resumes from that stage (test).
+
+**Verification:**
+
+```bash
+cd workers/media && uv run pytest tests/runtime
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+
+### TASK-007: Synthetic media fixtures cover all input profiles
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Testing strategy](PLAN.md#testing-strategy)
+- **Depends on:** TASK-002
+- **Files:** `workers/media/tests/fixtures/`
+
+FFmpeg-generated few-second fixtures: camera with offset and drift, separate mic, screen, no screen, single video with embedded audio, split files.
+
+**Acceptance criteria:**
+
+- [ ] Fixtures are generated in tests, not committed as binaries above 1 MB.
+
+**Verification:**
+
+```bash
+cd workers/media && uv run pytest tests/fixtures
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+
+### TASK-008: Linux stages join → transcript run on fixtures
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § State machine](PLAN.md#state-machine)
+- **Depends on:** TASK-006, TASK-007
+- **Files:** `workers/media/pipeline/`
+
+libx264 instead of VideoToolbox, faster-whisper with the upstream transcript shape, sync with recorded confidence, camera-only and single-video branches.
+
+**Acceptance criteria:**
+
+- [ ] All three profiles reach `transcript` on fixtures.
+- [ ] Recovered offsets match fixture offsets within one frame.
+
+**Verification:**
+
+```bash
+cd workers/media && uv run pytest tests/pipeline -m "not slow"
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md, blocked on Q1.
+- 2026-11-28: Unblocked: Q1 resolved, own Python implementation inspired by agent-cut.
+
+### TASK-009: Headless final render produces a valid MP4
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
+- **Depends on:** TASK-008
+- **Files:** `workers/media/pipeline/render.py`
+
+FFmpeg filtergraph from approved cuts, offsets and drift, camera/screen or camera-only layout, intro/outro/teaser, final chapters, stream and duration validation. Optional FCPXML artifact.
+
+**Acceptance criteria:**
+
+- [ ] Fixture render duration matches the cut list within one frame; lip-sync check passes.
+- [ ] Verified on one real recording with an approved budget (AC7).
+
+**Verification:**
+
+```bash
+cd workers/media && uv run pytest tests/render
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md, blocked on Q1.
+- 2026-11-28: Unblocked: Q1 resolved.
+
+### TASK-010: Reels, check and metadata stages
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § State machine](PLAN.md#state-machine)
+- **Depends on:** TASK-008
+- **Files:** `workers/media/pipeline/`
+
+**Acceptance criteria:**
+
+- [ ] Selected highlights produce 1080×1920 reels with subtitles; check report passes on fixtures.
+- [ ] YouTube-compatible chapters use final-video times.
+
+**Verification:**
+
+```bash
+cd workers/media && uv run pytest tests/reels tests/metadata
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md, blocked on Q1.
+- 2026-11-28: Unblocked: Q1 resolved.
+
+### TASK-011: AI editorial adapter with Ollama and strict validation
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
+- **Depends on:** TASK-003
+- **Files:** `workers/media/ai/`
+
+Provider interface, Ollama implementation (JSON schema `format`), semantic chunking, per-chunk candidates, merge and global ranking, sentence-ID references, bounded retries, prompt/model/params recorded. Integration with stages waits for TASK-008.
+
+**Acceptance criteria:**
+
+- [ ] Automatic mode passes the review gate only when validation and sync confidence pass; until then `_advance_recording` stops every recording at review.
+
+- [ ] Python validators re-check cross-field rules the generated models cannot express (`end > start`, `lastWord >= firstWord`, unique lists).
+
+- [ ] Invalid JSON, out-of-range times, invalid IDs, overlaps, duration violations and fabricated quotes are rejected (tests with fixtures).
+- [ ] Prompt-injection text in a transcript does not change the output schema or trigger actions (test).
+
+**Verification:**
+
+```bash
+cd workers/media && uv run pytest tests/ai
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Added criterion for cross-field checks missing from generated Pydantic models.
+- 2026-11-28: Added the automatic-mode review gate criterion (left open by TASK-004).
+
+### TASK-012: Web app shell with Cloudflare Access authentication and authorization
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Security considerations](PLAN.md#security-considerations)
+- **Depends on:** TASK-002
+- **Files:** `apps/web/`
+
+Next.js 16, next-intl (`cs`), T3 Env, Tailwind 4 with brand tokens from docs/brand.md, shadcn, `proxy.ts` verifying `Cf-Access-Jwt-Assertion` (jose, team JWKS, `aud`) and the organizer allowlist on all routes.
+
+**Acceptance criteria:**
+
+- [ ] Requests without a valid Access JWT, with a wrong `aud`, or from a non-allowlisted email get 401/403 (test).
+
+**Verification:**
+
+```bash
+pnpm --filter web test && pnpm --filter web build
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Unblocked: Q3 resolved as Cloudflare Zero Trust Access; next-auth replaced by Access JWT verification.
+
+### TASK-013: Recording creation and resumable upload via tusd
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
+- **Depends on:** TASK-004, TASK-005, TASK-012
+- **Files:** `apps/web/`, `docker-compose.yml`
+
+**Acceptance criteria:**
+
+- [ ] Interrupted upload resumes; duplicate submission is idempotent; recording becomes `QUEUED` only after validation (E2E).
+
+**Verification:**
+
+```bash
+pnpm --filter web test:e2e -- upload
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+
+### TASK-014: Processing view with SSE, logs, retry and cancel
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
+- **Depends on:** TASK-006, TASK-012
+- **Files:** `apps/web/`
+
+**Acceptance criteria:**
+
+- [ ] SSE reconnect restores state from the database; no fabricated percentages (E2E).
+
+**Verification:**
+
+```bash
+pnpm --filter web test:e2e -- processing
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+
+### TASK-015: Review, detail, archive, dashboard and settings screens
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
+- **Depends on:** TASK-013, TASK-014
+- **Files:** `apps/web/`
+
+**Acceptance criteria:**
+
+- [ ] Range playback seeks; approvals persist; archive filters work; settings cannot exceed server ceilings (tests).
+
+**Verification:**
+
+```bash
+pnpm --filter web test && pnpm --filter web test:e2e
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+
+### TASK-016: Bastlírna branding for UI and video templates
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Open questions](PLAN.md#open-questions)
+- **Depends on:** TASK-012
+- **Files:** `branding/`, `apps/web/src/app/globals.css`, `docs/brand.md`
+
+**Acceptance criteria:**
+
+- [ ] Every brand value cites the docs/brand.md section it comes from.
+- [ ] One sample of intro, lower third and reel subtitles is approved by the organizer before the rest is built (Q11).
+
+**Verification:**
+
+```bash
+grep -rniE 'shadow|gradient|rounded-(sm|md|lg|xl|full)' apps/web/src branding || true
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md, blocked on Q2 and Q6.
+- 2026-11-28: Q2 resolved; still blocked on Q6 (no working Zemiro key yet).
+- 2026-11-28: Unblocked: brand manual v9 read with a new Zemiro key and extracted to docs/brand.md.
+
+### TASK-017: Retention and storage management
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
+- **Depends on:** TASK-005, TASK-006
+- **Files:** `workers/media/jobs/retention.py`, `apps/web/`
+
+**Acceptance criteria:**
+
+- [ ] Originals of failed/incomplete jobs and final artifacts are never auto-deleted; metadata survives cleanup (tests).
+
+**Verification:**
+
+```bash
+cd workers/media && uv run pytest tests/retention
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+
+### TASK-018: End-to-end test from creation to restart-stable completion
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Testing strategy](PLAN.md#testing-strategy)
+- **Depends on:** TASK-009, TASK-010, TASK-011, TASK-015
+- **Files:** `tests/e2e/`
+
+**Acceptance criteria:**
+
+- [ ] The 10-step E2E scenario from the brief passes with mocked AI.
+
+**Verification:**
+
+```bash
+pnpm test:e2e:full
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Unblocked: Q1 resolved; depends on regular tasks only.
+
+### TASK-019: Production Compose, networking, deploy script and DEPLOY.md
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Proposed architecture](PLAN.md#proposed-architecture)
+- **Depends on:** TASK-005, TASK-006, TASK-012
+- **Files:** `docker-compose.yml`, `infra/docker/`, `DEPLOY.md`, `.env.example`, `deploy/deploy.sh`, `.github/workflows/deploy.yml`
+
+**Acceptance criteria:**
+
+- [ ] Pinned images, limits, PID limits, health checks, log rotation, non-root, only web on the external network (`docker compose config` + inspect script).
+- [ ] Only web and prometheus join the external network named by `STUDIO_SHARED_NETWORK`; Studio never creates or modifies it.
+- [ ] Deploy workflow follows the maintainer's existing conventions (release files copied locally on the runner host, runtime env files mode 0600 outside Git) and runs only on manual dispatch until approved.
+- [ ] Backup, restore and rollback documented.
+
+**Verification:**
+
+```bash
+docker compose config --quiet && scripts/check-compose-limits.sh
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Unblocked: no Komodo (Q4), shared network name confirmed (Q9), Cloudflare Access (Q3). Deployment follows existing conventions: GitHub Actions + GHCR + deploy script.
+
+### TASK-020: CI workflow ready for the owner-registered self-hosted runner
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
+- **Depends on:** TASK-002
+- **Files:** `.github/workflows/ci.yml`
+
+**Acceptance criteria:**
+
+- [ ] Jobs use `runs-on: [self-hosted, linux, x64]` and the same PATH pinning and Buildx memory cap as the maintainer's other repositories.
+- [ ] Runner registration steps are documented for the owner in DEPLOY.md; no registration is performed by the agent.
+- [ ] All gates from R13; no secrets exposed to pull requests from forks; concurrency group prevents parallel heavy builds.
+
+**Verification:**
+
+```bash
+actionlint .github/workflows/ci.yml
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Unblocked: owner registers the runner himself (Q5); repo is prepared like the maintainer's other repositories.
+
+### TASK-021: Health endpoints, metrics and dedicated Prometheus
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
+- **Depends on:** TASK-004, TASK-012
+- **Files:** `apps/web/src/app/api/health/`, `apps/web/src/app/api/metrics/`, `infra/monitoring/prometheus.yml`, `docker-compose.yml`
+
+Liveness, readiness and low-cardinality metrics in Prometheus text format. A pinned `bastlirna-studio-prometheus` scrapes web and worker on the internal network, with retention capped by time and size, and is reachable by the existing Grafana on the shared proxy network as `bastlirna-studio-prometheus`. Adding the Grafana datasource changes another stack and is only documented here.
+
+**Acceptance criteria:**
+
+- [ ] Metrics contain no recording IDs, filenames or speaker names (test).
+- [ ] `promtool check config` passes; Prometheus has CPU and memory limits and `--storage.tsdb.retention.size`.
+
+**Verification:**
+
+```bash
+pnpm --filter web test -- metrics
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Scope extended with dedicated Prometheus (Q7).
+
+## Deferred
+
+- Anthropic/OpenAI-compatible providers (interface only).
+- Optional GPU path for faster-whisper and NVENC after a GPU-sharing decision (Q8).

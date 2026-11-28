@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "eventName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "eventDate": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+    },
+    "talkTitle": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "speakerName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "talkDescription": {
+      "type": "string",
+      "maxLength": 5000
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2}$"
+    },
+    "vocabulary": {
+      "maxItems": 200,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      }
+    },
+    "editorialInstructions": {
+      "type": "string",
+      "maxLength": 5000
+    },
+    "consentConfirmed": {
+      "type": "boolean",
+      "const": true
+    },
+    "profile": {
+      "type": "string",
+      "enum": [
+        "camera_mic",
+        "camera_mic_screen",
+        "single_video"
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "review",
+        "automatic"
+      ]
+    },
+    "outputs": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "lecture_video",
+          "reels",
+          "transcript",
+          "subtitles",
+          "youtube_metadata",
+          "thumbnails",
+          "social_copy",
+          "article"
+        ]
+      }
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "DRAFT",
+        "UPLOADING",
+        "QUEUED",
+        "PROCESSING",
+        "AWAITING_REVIEW",
+        "RENDERING",
+        "COMPLETED",
+        "FAILED",
+        "CANCELLED"
+      ]
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    }
+  },
+  "required": [
+    "eventName",
+    "eventDate",
+    "talkTitle",
+    "speakerName",
+    "language",
+    "vocabulary",
+    "consentConfirmed",
+    "profile",
+    "mode",
+    "outputs",
+    "id",
+    "status",
+    "createdAt",
+    "updatedAt"
+  ],
+  "additionalProperties": false,
+  "$id": "urn:bastlirna-studio:schema:recording",
+  "title": "recording"
+}

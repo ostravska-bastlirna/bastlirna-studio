@@ -1,0 +1,80 @@
+{
+  "valid": [
+    {
+      "version": 1,
+      "model": "large-v3",
+      "language": "cs",
+      "segments": [
+        {
+          "id": 0,
+          "start": 0.5,
+          "end": 2.1,
+          "text": "Ahoj všichni.",
+          "words": [
+            {
+              "text": "Ahoj",
+              "start": 0.5,
+              "end": 0.9,
+              "probability": 0.98
+            },
+            {
+              "text": "všichni.",
+              "start": 1,
+              "end": 2.1,
+              "probability": 0.95
+            }
+          ]
+        }
+      ],
+      "sentences": [
+        {
+          "id": "S0001",
+          "start": 0.5,
+          "end": 2.1,
+          "text": "Ahoj všichni.",
+          "firstWord": 0,
+          "lastWord": 1
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "version": 2,
+      "model": "large-v3",
+      "language": "cs",
+      "segments": [
+        {
+          "id": 0,
+          "start": 0.5,
+          "end": 2.1,
+          "text": "Ahoj všichni.",
+          "words": [
+            {
+              "text": "Ahoj",
+              "start": 0.5,
+              "end": 0.9,
+              "probability": 0.98
+            },
+            {
+              "text": "všichni.",
+              "start": 1,
+              "end": 2.1,
+              "probability": 0.95
+            }
+          ]
+        }
+      ],
+      "sentences": [
+        {
+          "id": "S0001",
+          "start": 0.5,
+          "end": 2.1,
+          "text": "Ahoj všichni.",
+          "firstWord": 0,
+          "lastWord": 1
+        }
+      ]
+    }
+  ]
+}
