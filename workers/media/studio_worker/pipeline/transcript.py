@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from studio_worker.contracts.transcript import Transcript
 from studio_worker.pipeline.inputs import _resolve, recording_profile
+from studio_worker.pipeline.media import ffmpeg
 from studio_worker.pipeline.services import StageServices, TranscribeRequest
 from studio_worker.pipeline.workdir import read_manifest, work_dir, write_json
 from studio_worker.runtime.stages import StageContext, StageError
@@ -20,6 +21,7 @@ from studio_worker.runtime.stages import StageContext, StageError
 SENTENCE_END = re.compile(r"[.!?…]$")
 SENTENCE_GAP = 1.0  # seconds of silence that also ends a sentence
 PROMPT_LIMIT = 400
+WHISPER_RATE = 16_000
 
 
 def faster_whisper_command(request: TranscribeRequest) -> Sequence[str]:
@@ -136,8 +138,16 @@ def transcript(ctx: StageContext, services: StageServices) -> None:
     work = work_dir(ctx.workspace)
     raw_path = work / "transcript-raw.json"
     raw_path.unlink(missing_ok=True)
+    # The model gets raw 16 kHz mono float32 decoded by FFmpeg (no media decoding inside it).
+    samples = work / "whisper-16k.f32"
+    ffmpeg(
+        ctx,
+        "-i", str(_resolve(ctx, audio_manifest["path"])),
+        "-ac", "1", "-ar", str(WHISPER_RATE), "-f", "f32le", str(samples),
+        log_name="whisper-input",
+    )  # fmt: skip
     request = TranscribeRequest(
-        audio=_resolve(ctx, audio_manifest["path"]),
+        audio=samples,
         output=raw_path,
         language=language,
         prompt=", ".join(vocabulary)[:PROMPT_LIMIT],
@@ -146,6 +156,7 @@ def transcript(ctx: StageContext, services: StageServices) -> None:
     ctx.run(services.transcriber(request), log_name="whisper", threads=ctx.settings.whisper_threads)
     if not raw_path.exists():
         raise StageError("transcriber_failed", "the transcriber wrote no output", retryable=True)
+    samples.unlink(missing_ok=True)
     data = build_transcript(json.loads(raw_path.read_text(encoding="utf-8")), language)
     role = audio_manifest["source_role"]
     validate_transcript(data, float(probe["sources"][role]["duration"]))

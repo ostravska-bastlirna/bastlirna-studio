@@ -95,9 +95,15 @@ def test_real_faster_whisper_cli_runs(media: MediaFixtures, tmp_path: Path) -> N
     if shutil.which("ffmpeg") is None:
         pytest.skip("ffmpeg missing")
     output = tmp_path / "raw.json"
+    samples = tmp_path / "audio.f32"
+    subprocess.run(  # noqa: S603 - fixed argument list
+        [shutil.which("ffmpeg") or "ffmpeg", "-v", "error", "-i", str(media.microphone),
+         "-ac", "1", "-ar", "16000", "-f", "f32le", str(samples)],
+        check=True, timeout=120,
+    )  # fmt: skip
     subprocess.run(  # noqa: S603 - fixed argument list
         [sys.executable, "-m", "studio_worker.pipeline.transcribe_cli",
-         "--audio", str(media.microphone), "--output", str(output), "--language", "cs",
+         "--audio", str(samples), "--output", str(output), "--language", "cs",
          "--model", "tiny", "--threads", "2"],
         check=True, timeout=600,
     )  # fmt: skip

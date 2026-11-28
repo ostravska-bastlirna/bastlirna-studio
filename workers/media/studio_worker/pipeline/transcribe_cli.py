@@ -3,6 +3,9 @@
 Runs faster-whisper on CPU (int8) with bounded threads. It is a separate process so
 the worker can time it out, cancel it and kill it like any other tool. Output is raw
 JSON; the transcript stage converts and validates it.
+
+Input is raw 16 kHz mono float32 prepared by FFmpeg in the transcript stage, so the
+model never decodes media itself (faster-whisper's PyAV path breaks with newer PyAV).
 """
 
 from __future__ import annotations
@@ -29,7 +32,10 @@ def main(argv: list[str] | None = None) -> int:
         # Production containers have no internet; models are provisioned in advance.
         os.environ["HF_HUB_OFFLINE"] = "1"
 
+    import numpy as np
     from faster_whisper import WhisperModel
+
+    audio = np.fromfile(args.audio, dtype=np.float32)
 
     model = WhisperModel(
         args.model,
@@ -40,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
         download_root=str(args.model_dir) if args.model_dir else None,
     )
     segments, info = model.transcribe(
-        str(args.audio),
+        audio,
         language=args.language,
         initial_prompt=args.prompt or None,
         word_timestamps=True,
