@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
 import { artifactSchema } from './artifact';
+import { chapterListSchema } from './chapters';
 import { editDecisionListSchema } from './edit-decision';
 import { highlightListSchema } from './highlight';
 import { recordingInputSchema, recordingSchema } from './recording';
@@ -17,6 +18,7 @@ export const CONTRACT_SCHEMAS = {
   transcript: transcriptSchema,
   edit_decisions: editDecisionListSchema,
   highlights: highlightListSchema,
+  chapters: chapterListSchema,
 } as const satisfies Record<string, z.ZodType>;
 
 export type ContractName = keyof typeof CONTRACT_SCHEMAS;

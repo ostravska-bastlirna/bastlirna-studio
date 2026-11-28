@@ -1,4 +1,5 @@
 export * from './artifact';
+export * from './chapters';
 export * from './edit-decision';
 export * from './highlight';
 export * from './primitives';

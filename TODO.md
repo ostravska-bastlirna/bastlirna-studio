@@ -278,20 +278,20 @@ cd workers/media && uv run pytest tests/pipeline/test_render.py
 
 ### TASK-010: Reels, check and metadata stages
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § State machine](PLAN.md#state-machine)
 - **Depends on:** TASK-008
-- **Files:** `workers/media/pipeline/`
+- **Files:** `workers/media/studio_worker/pipeline/editorial.py`, `workers/media/studio_worker/pipeline/captions.py`, `workers/media/studio_worker/pipeline/reels.py`, `workers/media/studio_worker/pipeline/check.py`, `workers/media/studio_worker/pipeline/metadata.py`, `packages/contracts/src/chapters.ts`, `workers/media/tests/pipeline/test_reels_and_metadata.py`
 
 **Acceptance criteria:**
 
-- [ ] Selected highlights produce 1080×1920 reels with subtitles; check report passes on fixtures.
-- [ ] YouTube-compatible chapters use final-video times.
+- [x] Selected highlights produce 1080×1920 reels with subtitles; check report passes on fixtures.
+- [x] YouTube-compatible chapters use final-video times.
 
 **Verification:**
 
 ```bash
-cd workers/media && uv run pytest tests/reels tests/metadata
+cd workers/media && uv run pytest tests/pipeline/test_reels_and_metadata.py
 ```
 
 **Notes:**
@@ -301,6 +301,7 @@ cd workers/media && uv run pytest tests/reels tests/metadata
 - 2026-11-28: Created from PLAN.md, blocked on Q1.
 - 2026-11-28: Unblocked: Q1 resolved.
 - 2026-11-28: Note: the local macOS FFmpeg (Homebrew) has no `ass` filter; burned-in subtitles need FFmpeg with libass (worker image, CI).
+- 2026-11-28: Completed. Stages highlights (contract plus sentence-ID checks that reject invented times, snapped to sentence boundaries, configurable 30-60 s), previews (all candidates, 540x960), reels (selected, 1080x1920, camera aligned like the render, screen below when synchronized, speaker bar, subtitles as Pillow PNGs overlaid by FFmpeg, so no libass), check (format, duration, two-line safe-width subtitles, reel audio within 1 ms of the main audio, camera within one frame), metadata (SRT/VTT on the final-video timeline, plain transcript, chapters with YouTube rule checks). New `chapters` contract. A visual check moved subtitles from the slide area to the camera/screen seam. Not done here: face-tracked crop (center crop for now), social copy and article (need AI output, TASK-011), layout approval (Q11).
 
 ### TASK-011: AI editorial adapter with Ollama and strict validation
 
@@ -514,6 +515,8 @@ pnpm test:e2e:full
 
 **Acceptance criteria:**
 
+- [ ] The worker image installs `fonts-ibm-plex` (reel subtitles fail without it; Pillow's fallback font has no Czech diacritics).
+
 - [ ] The worker image ships FFmpeg 7 or newer with libass (render uses `-/filter_complex`).
 
 - [ ] Whisper models are provisioned without internet access from the worker (baked into the image or a one-shot download into a models volume); `WHISPER_OFFLINE=1` in production.
@@ -537,6 +540,7 @@ docker compose config --quiet && scripts/check-compose-limits.sh
 - 2026-11-28: Unblocked: no Komodo (Q4), shared network name confirmed (Q9), Cloudflare Access (Q3). Deployment follows existing conventions: GitHub Actions + GHCR + deploy script.
 - 2026-11-28: Added Whisper model provisioning (worker network is internal-only).
 - 2026-11-28: Added the FFmpeg 7+ requirement from the render stage.
+- 2026-11-28: Added the IBM Plex Mono font requirement from the reels stage.
 
 ### TASK-020: CI workflow ready for the owner-registered self-hosted runner
 
@@ -623,7 +627,35 @@ cd workers/media && uv run pytest tests/test_observability.py
 
 - 2026-11-28: Created on request ("Sentry everywhere with logs"). Worker part implemented with sentry-sdk 2.75.0 (newest release older than two weeks); `data_collection` replaces the deprecated `send_default_pii`. Web part waits for TASK-012.
 
+### TASK-023: Persist stage uploads outputs to RustFS and registers artifacts
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § State machine](PLAN.md#state-machine)
+- **Depends on:** TASK-005, TASK-010
+- **Files:** `workers/media/studio_worker/pipeline/`
+
+Upload validated outputs (lecture MP4, reels, subtitles, transcript, metadata, chosen intermediates) to `recordings/{id}/outputs/...` with checksums, record them in `artifacts`, then let the worker remove the workspace. Until this exists, outputs stay in the worker workspace only.
+
+**Acceptance criteria:**
+
+- [ ] Every output is uploaded with SHA-256 and has an `artifacts` row; re-running replaces rows idempotently.
+- [ ] A failed upload fails the stage without deleting the workspace.
+
+**Verification:**
+
+```bash
+cd workers/media && uv run pytest tests/pipeline -k persist
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created; found while finishing TASK-010 (no task owned the `persist` stage).
+
 ## Deferred
+
+- Face tracking (YuNet) for the camera crop in reels and the screen layout; center crop until then.
 
 - Optional FCPXML export of the approved edit for manual finishing in DaVinci Resolve.
 

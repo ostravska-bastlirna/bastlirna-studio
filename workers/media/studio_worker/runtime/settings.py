@@ -55,6 +55,8 @@ class WorkerSettings:
     min_available_memory_bytes: int = 1024**3
     max_load_per_cpu: float = 1.5
     max_recording_seconds: float = 5 * 3600
+    reel_min_seconds: float = 30
+    reel_max_seconds: float = 60
     log_tail_bytes: int = 16 * 1024
     log_file_max_bytes: int = 32 * 1024**2
 
@@ -92,4 +94,6 @@ class WorkerSettings:
             ),
             max_load_per_cpu=_number(source, "MAX_LOAD_PER_CPU", 1.5, 0.1, 16),
             max_recording_seconds=_number(source, "MAX_RECORDING_SECONDS", 5 * 3600, 60, 12 * 3600),
+            reel_min_seconds=_number(source, "REEL_MIN_SECONDS", 30, 3, 180),
+            reel_max_seconds=_number(source, "REEL_MAX_SECONDS", 60, 3, 180),
         )

@@ -1,0 +1,37 @@
+{
+  "valid": [
+    {
+      "version": 1,
+      "chapters": [
+        {
+          "start": 0,
+          "title": "Úvod"
+        },
+        {
+          "start": 95.5,
+          "title": "Jak funguje ESP32"
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "version": 1,
+      "chapters": [
+        {
+          "start": -1,
+          "title": "x"
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "chapters": [
+        {
+          "start": 1,
+          "title": ""
+        }
+      ]
+    }
+  ]
+}

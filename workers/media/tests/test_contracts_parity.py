@@ -11,6 +11,7 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from studio_worker.contracts.artifact import Artifact
+from studio_worker.contracts.chapters import Chapters
 from studio_worker.contracts.edit_decisions import EditDecisions
 from studio_worker.contracts.highlights import Highlights
 from studio_worker.contracts.recording import Recording
@@ -22,6 +23,7 @@ FIXTURES = Path(__file__).resolve().parents[3] / "packages" / "contracts" / "fix
 
 MODELS: dict[str, type[BaseModel]] = {
     "artifact": Artifact,
+    "chapters": Chapters,
     "edit_decisions": EditDecisions,
     "highlights": Highlights,
     "recording": Recording,

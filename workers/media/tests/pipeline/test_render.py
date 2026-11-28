@@ -138,7 +138,12 @@ def _workspace(
     (work / "sync.json").write_text(json.dumps({"sources": sync}))
     (work / "edit_decisions.json").write_text(json.dumps({"version": 1, "decisions": DECISIONS}))
     (work / "chapters.json").write_text(
-        json.dumps([{"start": 0, "title": "Úvod"}, {"start": 10, "title": "Meteostanice"}])
+        json.dumps(
+            {
+                "version": 1,
+                "chapters": [{"start": 0, "title": "Úvod"}, {"start": 10, "title": "Meteostanice"}],
+            }
+        )
     )
     settings = WorkerSettings(worker_id="t", database_path=tmp_path / "db", workspace_dir=tmp_path)
     claim = Claim(stage_id="s", recording_id="r", name="render", attempt=1, lease_expires_at="x")

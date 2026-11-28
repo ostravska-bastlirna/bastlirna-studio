@@ -1,0 +1,95 @@
+"""Editorial inputs (chapters, highlights) validated against the transcript.
+
+Editorial JSON comes from the AI stage or from a person in review; both are untrusted.
+Times must agree with the referenced transcript sentences, so invented timestamps are
+rejected rather than silently used.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from pydantic import ValidationError
+
+from studio_worker.contracts.chapters import Chapters
+from studio_worker.contracts.highlights import Highlights
+from studio_worker.pipeline.services import StageServices
+from studio_worker.pipeline.workdir import read_manifest, work_dir, write_manifest
+from studio_worker.runtime.stages import StageContext, StageError
+
+TIME_TOLERANCE = 0.5  # seconds between a declared time and its sentence boundary
+
+
+def _invalid(code: str, message: str) -> StageError:
+    return StageError(code, message, retryable=False)
+
+
+def load_chapters(workspace: Path, main_duration: float) -> list[dict[str, Any]]:
+    path = work_dir(workspace) / "chapters.json"
+    if not path.exists():
+        return []
+    data = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        Chapters.model_validate(data)
+    except ValidationError as error:
+        raise _invalid("invalid_chapters", f"{error.error_count()} contract errors") from error
+    chapters: list[dict[str, Any]] = sorted(data["chapters"], key=lambda c: c["start"])
+    for chapter in chapters:
+        if chapter["start"] > main_duration:
+            raise _invalid("invalid_chapters", f"chapter {chapter['title']!r} starts after the end")
+    return chapters
+
+
+def validate_highlights(
+    data: dict[str, Any], transcript: dict[str, Any], *, min_seconds: float, max_seconds: float
+) -> list[dict[str, Any]]:
+    try:
+        Highlights.model_validate(data)
+    except ValidationError as error:
+        raise _invalid("invalid_highlights", f"{error.error_count()} contract errors") from error
+    sentences = {s["id"]: s for s in transcript["sentences"]}
+    order = {s["id"]: i for i, s in enumerate(transcript["sentences"])}
+    seen: set[str] = set()
+    result: list[dict[str, Any]] = []
+    for item in data["highlights"]:
+        if item["id"] in seen:
+            raise _invalid("invalid_highlights", f"duplicate {item['id']}")
+        seen.add(item["id"])
+        first, last = sentences.get(item["startSentenceId"]), sentences.get(item["endSentenceId"])
+        if first is None or last is None:
+            raise _invalid("invalid_highlights", f"{item['id']} references unknown sentences")
+        if order[item["endSentenceId"]] < order[item["startSentenceId"]]:
+            raise _invalid("invalid_highlights", f"{item['id']} ends before it starts")
+        start, end = float(first["start"]), float(last["end"])
+        if abs(item["start"] - start) > TIME_TOLERANCE or abs(item["end"] - end) > TIME_TOLERANCE:
+            raise _invalid("invalid_highlights", f"{item['id']} times do not match its sentences")
+        if not min_seconds <= end - start <= max_seconds:
+            raise _invalid(
+                "invalid_highlights",
+                f"{item['id']} lasts {end - start:.1f} s, "
+                f"allowed {min_seconds:g}-{max_seconds:g} s",
+            )
+        # Snap to the word boundaries of the referenced sentences.
+        result.append({**item, "start": start, "end": end})
+    return result
+
+
+def highlights(ctx: StageContext, _services: StageServices) -> None:
+    path = work_dir(ctx.workspace) / "highlights.json"
+    if not path.exists():
+        raise _invalid("missing_editorial_input", "highlights.json has not been produced yet")
+    transcript = json.loads(
+        (work_dir(ctx.workspace) / "transcript.json").read_text(encoding="utf-8")
+    )
+    validated = validate_highlights(
+        json.loads(path.read_text(encoding="utf-8")),
+        transcript,
+        min_seconds=ctx.settings.reel_min_seconds,
+        max_seconds=ctx.settings.reel_max_seconds,
+    )
+    read_manifest(ctx.workspace, "audio.json")  # the clean audio the reels will use must exist
+    write_manifest(
+        ctx.workspace, "highlights.validated.json", {"version": 1, "highlights": validated}
+    )

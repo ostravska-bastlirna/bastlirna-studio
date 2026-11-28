@@ -6,7 +6,7 @@ import json
 import sqlite3
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -50,17 +50,26 @@ def fake_transcriber(request: TranscribeRequest) -> Sequence[str]:
 
 
 def _create(
-    conn: sqlite3.Connection, store_root: Path, profile: str, inputs: dict[str, Sequence[Path]]
+    conn: sqlite3.Connection,
+    store_root: Path,
+    profile: str,
+    inputs: Mapping[str, Sequence[Path]],
+    plan: Sequence[str] | None = None,
 ) -> str:
     recording_id = new_id()
-    payload = {"language": "cs", "vocabulary": ["ESP32"], "profile": profile}
+    payload = {
+        "language": "cs",
+        "vocabulary": ["ESP32"],
+        "profile": profile,
+        "speakerName": "Jana Nováková",
+    }
     conn.execute(
         "INSERT INTO recordings (id, status, profile, mode, input_json, created_by, created_at, "
         "updated_at) VALUES (?, 'QUEUED', ?, 'review', ?, 'test', '2026-11-28T10:00:00.000Z', "
         "'2026-11-28T10:00:00.000Z')",
         (recording_id, profile, json.dumps(payload)),
     )
-    for name in PLANS[profile]:
+    for name in plan or PLANS[profile]:
         conn.execute(
             "INSERT INTO stages (id, recording_id, name, ordinal, status, max_attempts, "
             "pipeline_version) VALUES (?, ?, ?, ?, 'pending', 1, 'test')",

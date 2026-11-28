@@ -24,6 +24,7 @@ import {
 import {
   RECORDING_ID,
   validArtifact,
+  validChapters,
   validEditDecision,
   validEditDecisions,
   validHighlight,
@@ -84,6 +85,13 @@ const parityFixtures: Record<ContractName, { valid: unknown[]; invalid: unknown[
         version: 1,
         decisions: [{ ...validEditDecision, type: 'delete_all' }],
       },
+    ],
+  },
+  chapters: {
+    valid: [validChapters],
+    invalid: [
+      { version: 1, chapters: [{ start: -1, title: 'x' }] },
+      { version: 1, chapters: [{ start: 1, title: '' }] },
     ],
   },
   highlights: {

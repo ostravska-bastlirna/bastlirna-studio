@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from studio_worker.jobs.queue import Progress
+from studio_worker.pipeline.editorial import load_chapters
 from studio_worker.pipeline.inputs import _relative, _resolve
 from studio_worker.pipeline.media import duration_of, ffmpeg, probe, stream
 from studio_worker.pipeline.services import StageServices
@@ -284,12 +285,7 @@ def render(ctx: StageContext, _services: StageServices) -> None:
     audio_file = _render_audio(ctx, clean, segments, intro, outro, folder)
 
     duration = quantize(intro + sum(s.duration for s in segments) + outro)
-    chapters_path = work / "chapters.json"
-    chapters = (
-        map_chapters(json.loads(chapters_path.read_text()), segments)
-        if chapters_path.exists()
-        else []
-    )
+    chapters = map_chapters(load_chapters(ctx.workspace, main_duration), segments)
     metadata = folder / "chapters.ffmeta"
     _chapters_metadata(chapters, duration, metadata)
 
