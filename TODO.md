@@ -338,6 +338,8 @@ Next.js 16, next-intl (`cs`), T3 Env, Tailwind 4 with brand tokens from docs/bra
 
 **Acceptance criteria:**
 
+- [ ] Sentry follows the complete agents-md Next.js boilerplate (client, Node.js, Edge, `onRequestError`, sanitizer, `sentryLogger`, `apiErrorResponse`, source maps) with Sentry Logs enabled; no replay or tracing (TASK-022).
+
 - [ ] Requests without a valid Access JWT, with a wrong `aud`, or from a non-allowlisted email get 401/403 (test).
 
 **Verification:**
@@ -352,6 +354,7 @@ pnpm --filter web test && pnpm --filter web build
 
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Unblocked: Q3 resolved as Cloudflare Zero Trust Access; next-auth replaced by Access JWT verification.
+- 2026-11-28: Added the Sentry boilerplate criterion (TASK-022).
 
 ### TASK-013: Recording creation and resumable upload via tusd
 
@@ -577,6 +580,35 @@ pnpm --filter web test -- metrics
 
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Scope extended with dedicated Prometheus (Q7).
+
+### TASK-022: Every component sends structured logs and errors to Sentry
+
+- **Status:** In progress
+- **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
+- **Depends on:** TASK-006
+- **Files:** `workers/media/studio_worker/observability.py`, `workers/media/studio_worker/runtime/worker.py`, `workers/media/studio_worker/__main__.py`, `workers/media/studio_worker/storage/init.py`, `workers/media/tests/test_observability.py`, `.env.example`
+
+Sentry following the agents-md baseline (`boilerplate/sentry`): no PII, no tracing or replay, sanitized events, operational metadata only. Python processes log JSON to stdout and, when `SENTRY_DSN` is set, send Sentry structured logs (INFO+) and issues (ERROR, uncaught exceptions). The web app adopts the complete Next.js boilerplate in TASK-012.
+
+**Acceptance criteria:**
+
+- [x] Worker and storage init log JSON with `recording_id`, `stage`, `attempt`, `code` fields and never log content.
+- [x] Sentry is disabled without `SENTRY_DSN`; with it, INFO+ records become Sentry logs and ERROR records issues.
+- [x] Events contain no user, request, extra, breadcrumbs or stack-frame variables; secret env values are redacted in events, logs and stdout (tests with an in-memory transport).
+- [x] A permanent stage failure is one Sentry issue tagged with stage and recording, fingerprinted by stage and error code.
+- [ ] The web app sends errors and logs through the boilerplate `sentryLogger` (TASK-012).
+
+**Verification:**
+
+```bash
+cd workers/media && uv run pytest tests/test_observability.py
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created on request ("Sentry everywhere with logs"). Worker part implemented with sentry-sdk 2.75.0 (newest release older than two weeks); `data_collection` replaces the deprecated `send_default_pii`. Web part waits for TASK-012.
 
 ## Deferred
 

@@ -7,6 +7,9 @@ import sqlite3
 import threading
 import time
 from dataclasses import dataclass, field
+from typing import Any
+
+import sentry_sdk
 
 from studio_worker.jobs.db import connect, require_schema
 from studio_worker.jobs.queue import (
@@ -35,6 +38,16 @@ from studio_worker.runtime.workspace import recording_workspace, remove_recordin
 log = logging.getLogger("studio_worker")
 
 _CLEANUP_STATUSES = ("COMPLETED", "CANCELLED")
+
+
+def _fields(claim: Claim, **more: Any) -> dict[str, Any]:
+    """Structured log fields for one stage (IDs and codes only, never content)."""
+    return {
+        "recording_id": claim.recording_id,
+        "stage": claim.name,
+        "attempt": claim.attempt,
+        **more,
+    }
 
 
 @dataclass
@@ -104,11 +117,11 @@ class Worker:
         conn = connect(self.settings.database_path)
         try:
             require_schema(conn)
-            log.info("worker started id=%s", self.settings.worker_id)
+            log.info("worker started", extra={"worker_id": self.settings.worker_id})
             while not stop.is_set():
                 if not self.run_once(conn, stop):
                     stop.wait(self.settings.poll_seconds)
-            log.info("worker stopped id=%s", self.settings.worker_id)
+            log.info("worker stopped", extra={"worker_id": self.settings.worker_id})
         finally:
             conn.close()
 
@@ -116,11 +129,11 @@ class Worker:
         """Recover, check admission and execute at most one stage. True if a stage ran."""
         recovered = recover_expired(conn)
         if recovered:
-            log.warning("recovered %d stage(s) with expired leases", recovered)
+            log.warning("recovered stages with expired leases", extra={"count": recovered})
         admission = check_admission(self.settings, self.probes)
         if not admission.allowed:
             if admission.reasons != self._blocked_reasons:
-                log.warning("admission paused: %s", "; ".join(admission.reasons))
+                log.warning("admission paused", extra={"reasons": "; ".join(admission.reasons)})
             self._blocked_reasons = admission.reasons
             return False
         if self._blocked_reasons:
@@ -134,7 +147,11 @@ class Worker:
         )
         if claim is None:
             return False
-        self._execute(conn, claim, stop)
+        # One isolated Sentry scope per stage: its events carry the recording and stage tags.
+        with sentry_sdk.isolation_scope() as scope:
+            scope.set_tag("stage", claim.name)
+            scope.set_tag("recording_id", claim.recording_id)
+            self._execute(conn, claim, stop)
         return True
 
     def _execute(self, conn: sqlite3.Connection, claim: Claim, stop: threading.Event) -> None:
@@ -142,12 +159,7 @@ class Worker:
         thread = threading.Thread(target=beat.run, name="heartbeat", daemon=True)
         thread.start()
         error: StageError | None = None
-        log.info(
-            "stage start recording=%s stage=%s attempt=%d",
-            claim.recording_id,
-            claim.name,
-            claim.attempt,
-        )
+        log.info("stage started", extra=_fields(claim))
         try:
             context = StageContext(
                 claim=claim,
@@ -169,7 +181,7 @@ class Worker:
         except StageError as stage_error:
             error = stage_error
         except Exception as unexpected:  # recorded as a retryable failure
-            log.exception("stage crashed recording=%s stage=%s", claim.recording_id, claim.name)
+            log.exception("stage crashed", extra=_fields(claim, code="internal_error"))
             error = StageError("internal_error", type(unexpected).__name__, retryable=True)
         finally:
             beat.done.set()
@@ -182,15 +194,15 @@ class Worker:
         worker_id = self.settings.worker_id
         try:
             if beat.lease_lost.is_set():
-                log.warning("lease lost recording=%s stage=%s", claim.recording_id, claim.name)
+                log.warning("lease lost", extra=_fields(claim))
                 return
             if beat.shutdown.is_set():
                 release(conn, stage_id=claim.stage_id, worker_id=worker_id)
-                log.info("stage released for restart stage=%s", claim.name)
+                log.info("stage released for restart", extra=_fields(claim))
                 return
             if beat.cancel.is_set():
                 mark_cancelled(conn, stage_id=claim.stage_id, worker_id=worker_id)
-                log.info("stage cancelled recording=%s stage=%s", claim.recording_id, claim.name)
+                log.info("stage cancelled", extra=_fields(claim))
             elif error is not None:
                 status = fail(
                     conn,
@@ -200,12 +212,19 @@ class Worker:
                     message=error.message,
                     retryable=error.retryable,
                 )
-                log.warning("stage %s code=%s stage=%s", status, error.code, claim.name)
+                fields = _fields(claim, code=error.code, status=status)
+                if status == "failed":
+                    # Permanent failure: one Sentry issue per stage and error code.
+                    with sentry_sdk.new_scope() as scope:
+                        scope.fingerprint = ["stage-failed", claim.name, error.code]
+                        log.error("stage failed permanently", extra=fields)
+                else:
+                    log.warning("stage failed, will retry", extra=fields)
             else:
                 complete(conn, stage_id=claim.stage_id, worker_id=worker_id)
-                log.info("stage succeeded recording=%s stage=%s", claim.recording_id, claim.name)
+                log.info("stage succeeded", extra=_fields(claim))
         except LeaseLostError:
-            log.warning("lease lost before recording outcome stage=%s", claim.name)
+            log.warning("lease lost before recording outcome", extra=_fields(claim))
             return
         self._cleanup(conn, claim.recording_id)
 
@@ -217,4 +236,4 @@ class Worker:
         # Failed recordings keep their workspace for a retry; retention handles stale ones.
         if row is not None and row["status"] in _CLEANUP_STATUSES and running is None:
             remove_recording_workspace(self.settings.workspace_dir, recording_id)
-            log.info("workspace removed recording=%s", recording_id)
+            log.info("workspace removed", extra={"recording_id": recording_id})

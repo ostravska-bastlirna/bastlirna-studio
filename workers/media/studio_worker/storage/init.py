@@ -5,11 +5,13 @@ Run as a one-shot before the app starts: `python -m studio_worker.storage.init`.
 
 from __future__ import annotations
 
+import logging
 import sys
 from typing import TYPE_CHECKING
 
 from botocore.exceptions import ClientError
 
+from studio_worker.observability import init_observability, shutdown_observability
 from studio_worker.storage.config import StorageConfig
 from studio_worker.storage.objects import make_client
 
@@ -48,9 +50,15 @@ def ensure_bucket(client: S3Client, bucket: str) -> bool:
 
 
 def main() -> int:
-    config = StorageConfig.from_env()
-    created = ensure_bucket(make_client(config), config.bucket)
-    print(f"bucket {config.bucket}: {'created' if created else 'exists'}, private")
+    init_observability("storage-init")
+    try:
+        config = StorageConfig.from_env()
+        created = ensure_bucket(make_client(config), config.bucket)
+        logging.getLogger("studio_worker").info(
+            "bucket ready", extra={"status": "created" if created else "exists"}
+        )
+    finally:
+        shutdown_observability()
     return 0
 
 

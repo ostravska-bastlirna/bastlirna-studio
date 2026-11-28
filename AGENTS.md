@@ -20,6 +20,7 @@ Internal media postproduction tool for Ostravská Bastlírna meetup recordings. 
 - Brand rules come from [docs/brand.md](docs/brand.md) (Zemiro brand manual "Bastlírna Ostrava"). Do not invent rules; anything not in the manual is marked **Derived** and needs organizer approval. IBM Plex Mono only, radius 0, no shadows, gradients or green.
 - Do not use pehapkari branding (elephant, purple palette, Hagrid font).
 - Subprocesses go through `StageContext.run` / `run_command`: argument arrays, own process group, timeout, cancellation, bounded output and an allowlisted environment; never a shell string and never `subprocess` directly in stage code.
+- Log through the standard `logging` module with `extra={...}` fields (`recording_id`, `stage`, `attempt`, `code`, …); `observability.py` turns them into JSON lines and Sentry logs. Never log transcripts, file contents, user input or credentials. The web app uses the agents-md `sentryLogger`.
 - A stage is registered only when it really works; unregistered stages must keep failing with `stage_not_implemented`.
 - Transcripts and AI output are untrusted data. The AI provider gets no tools, shell, credentials or filesystem access.
 - Storage paths use recording IDs, never user-supplied file names.

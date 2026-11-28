@@ -31,7 +31,7 @@ Ostravská Bastlírna records meetup talks (camera, external microphone, optiona
 - R11: Admission control and retention protect host CPU, RAM and disk; resource ceilings cannot be raised from app settings.
 - R12: Compose deployment with pinned images, health checks, limits, log rotation, non-root services, internal network isolation, only the web service (and Prometheus, D6) on the shared proxy network.
 - R13: CI on a self-hosted runner: frozen installs, lint, typecheck, Jest, pytest, integration tests, build, image build, `docker compose config`, dependency audit.
-- R14: Internal-only health and metrics endpoints without high-cardinality labels or sensitive content.
+- R14: Internal-only health and metrics endpoints without high-cardinality labels or sensitive content; every component sends structured logs and errors to Sentry without personal data or content.
 - R15: Documentation: README, AGENTS, PLAN, TODO, DEPLOY, `.env.example`, ADRs, upstream modifications and licenses.
 
 ## Non-goals
@@ -119,6 +119,7 @@ Optional artifact: FCPXML from 06 if it remains useful.
 | D10 Authentication | next-auth with an IdP; Cloudflare Access only; both | Cloudflare Zero Trust Access in front; app verifies `Cf-Access-Jwt-Assertion` (team JWKS, `aud`) in `proxy.ts` and server code, plus an organizer email allowlist | Owner decision (Q3); local override of the central next-auth rule because Access already is the identity layer |
 | D11 Deployment | Komodo; GitHub Actions + deploy script | GitHub Actions on the self-hosted runner + GHCR + deploy script, as in the maintainer's other repositories | Owner decision (Q4): no Komodo |
 | D12 Compute placement | GPU Whisper/NVENC; CPU | CPU by default (libx264, faster-whisper int8). The small shared GPU stays with Ollama | GPU path deferred |
+| D13 Error reporting and logs | Logs only; self-built log shipping; Sentry | Sentry (errors and structured logs) for every component, plus JSON logs on stdout; agents-md privacy baseline | Owner request 2026-11-28; Prometheus stays for metrics (D6) |
 | D9 Contracts | Zod-first; JSON Schema-first | Zod 4 in `packages/contracts` is the source of truth; `z.toJSONSchema` exports Draft 2020-12 schemas, datamodel-code-generator produces Pydantic v2 models; both committed and drift-checked | One generator instead of two; Zod is the central validation library. Cross-field rules (`end > start`, unique lists) are not expressible in JSON Schema and are re-checked in the Python validators (superseded JSON Schema-first on 2026-11-28) |
 
 ## Host and resource budget
@@ -138,7 +139,7 @@ Because headroom is small, the worker starts AI requests only after transcriptio
 
 ## Dependencies
 
-New: Next.js 16, `jose` (Cloudflare Access JWT verification), next-intl, T3 Env, Tailwind 4, shadcn/Radix, Uppy, `better-sqlite3` (TASK-004: `node:sqlite` is still experimental in Node.js 24), tusd, RustFS (pinned tag), Prometheus (pinned tag), `prom-client`, Python 3.12, faster-whisper, OpenCV headless + YuNet (license to verify), NumPy/SciPy, Pydantic, `prometheus-client`, boto3, FFmpeg (Debian, with libass), Remotion 4 (free license confirmed by owner, Q2), Chrome Headless Shell. Existing: Ollama (`qwen3.5:4b` present), GHCR, self-hosted runner, Cloudflare Tunnel on the shared network, the existing Grafana.
+New: Next.js 16, `jose` (Cloudflare Access JWT verification), next-intl, T3 Env, Tailwind 4, shadcn/Radix, Uppy, `better-sqlite3` (TASK-004: `node:sqlite` is still experimental in Node.js 24), tusd, RustFS (pinned tag), Prometheus (pinned tag), `prom-client`, Python 3.12, faster-whisper, OpenCV headless + YuNet (license to verify), NumPy/SciPy, Pydantic, `prometheus-client`, boto3, `sentry-sdk` (2.75.0) and `@sentry/nextjs`, FFmpeg (Debian, with libass), Remotion 4 (free license confirmed by owner, Q2), Chrome Headless Shell. Existing: Ollama (`qwen3.5:4b` present), GHCR, self-hosted runner, Cloudflare Tunnel on the shared network, the existing Grafana.
 
 Environment variables (all server-side): `DATABASE_PATH`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `TUSD_HOOK_SECRET`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `ORGANIZER_EMAILS`, `METRICS_TOKEN`, `AI_PROVIDER`, `AI_MODEL`, `OLLAMA_BASE_URL`, resource ceilings (`WORKER_MAX_CONCURRENCY`, `FFMPEG_THREADS`, `WHISPER_THREADS`, `REMOTION_CONCURRENCY`, `MIN_FREE_DISK_GB`, `WORKSPACE_MAX_GB`, `MAX_UPLOAD_BYTES`, `MAX_RECORDING_SECONDS`, `STORAGE_HIGH_WATER_PERCENT`).
 
