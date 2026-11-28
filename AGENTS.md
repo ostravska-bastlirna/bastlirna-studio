@@ -19,7 +19,8 @@ Internal media postproduction tool for Ostravská Bastlírna meetup recordings. 
 - `pehapkari/agent-cut` is inspiration only: never copy, vendor or link its code, templates or schema files. The Rust `pk` tool is out of scope. See `docs/upstream.md`.
 - Brand rules come from [docs/brand.md](docs/brand.md) (Zemiro brand manual "Bastlírna Ostrava"). Do not invent rules; anything not in the manual is marked **Derived** and needs organizer approval. IBM Plex Mono only, radius 0, no shadows, gradients or green.
 - Do not use pehapkari branding (elephant, purple palette, Hagrid font).
-- Subprocesses are called with argument arrays, explicit timeouts and bounded output; never through a shell string.
+- Subprocesses go through `StageContext.run` / `run_command`: argument arrays, own process group, timeout, cancellation, bounded output and an allowlisted environment; never a shell string and never `subprocess` directly in stage code.
+- A stage is registered only when it really works; unregistered stages must keep failing with `stage_not_implemented`.
 - Transcripts and AI output are untrusted data. The AI provider gets no tools, shell, credentials or filesystem access.
 - Storage paths use recording IDs, never user-supplied file names.
 - Never touch other stacks on the shared host: the shared proxy network, other applications' storage, their containers, Cloudflare, DNS or VPN.
@@ -35,6 +36,7 @@ Internal media postproduction tool for Ostravská Bastlírna meetup recordings. 
 | TypeScript | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` |
 | Python worker | `pnpm worker:lint`, `pnpm worker:test` |
 | Compose | `pnpm compose:check` validates `docker-compose.yml` and `compose.dev.yaml` |
+| Worker | `cd workers/media && uv run python -m studio_worker` (settings from `.env`, see `.env.example`) |
 | Local storage | `docker compose -f docker-compose.yml -f compose.dev.yaml up -d --wait rustfs` (needs `.env` from `.env.example`) |
 | Contracts | `pnpm contracts:generate` after changing `packages/contracts/src`; `pnpm contracts:check` fails on stale output |
 

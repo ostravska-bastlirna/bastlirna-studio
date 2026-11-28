@@ -159,18 +159,18 @@ pnpm compose:check && (cd workers/media && uv run pytest tests/storage)
 
 ### TASK-006: Worker runtime with resource bounds, admission and recovery
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
 - **Depends on:** TASK-004, TASK-005
-- **Files:** `workers/media/`
+- **Files:** `workers/media/studio_worker/runtime/`, `workers/media/studio_worker/__main__.py`, `workers/media/studio_worker/jobs/queue.py`, `workers/media/tests/runtime/`, `.env.example`
 
-Single-concurrency loop, heartbeats, graceful SIGTERM, per-stage timeouts, process-group kill, bounded log capture, `nice`/`ionice`, thread env limits, disk/memory admission checks, workspace quota and cleanup. Stages are pluggable; a fake stage set is used until TASK-008.
+Single-concurrency loop, heartbeats, graceful SIGTERM, per-stage timeouts, process-group kill, bounded log capture, `nice`/`ionice`, thread env limits, disk/memory admission checks, workspace quota and cleanup. Stages are pluggable; the production registry is empty until TASK-008, so unimplemented stages fail with `stage_not_implemented` instead of succeeding. Tests use fake stages.
 
 **Acceptance criteria:**
 
-- [ ] Cancel kills the whole process tree (test).
-- [ ] Below `MIN_FREE_DISK_GB` jobs stay queued (test).
-- [ ] Restart mid-stage resumes from that stage (test).
+- [x] Cancel kills the whole process tree (test).
+- [x] Below `MIN_FREE_DISK_GB` jobs stay queued (test).
+- [x] Restart mid-stage resumes from that stage (test).
 
 **Verification:**
 
@@ -183,6 +183,8 @@ cd workers/media && uv run pytest tests/runtime
 **History:**
 
 - 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Started.
+- 2026-11-28: Completed. Process groups with SIGTERM/SIGKILL escalation, allowlisted child environment, size-capped logs, nice/ionice, heartbeat thread with its own connection, admission probes (disk, workspace, memory incl. cgroup headroom, load), graceful release without using an attempt, workspace cleanup on COMPLETED/CANCELLED. pytest 102/102 including tree kill, leader-exit cleanup, timeout, bounded output, admission, organizer cancel, graceful shutdown and a SIGKILL crash resumed by a second worker. Production thresholds still depend on Q10.
 
 ### TASK-007: Synthetic media fixtures cover all input profiles
 

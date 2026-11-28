@@ -313,3 +313,22 @@ def recover_expired(conn: sqlite3.Connection, *, now: datetime | None = None) ->
                 continue
             _fail_locked(conn, row, "lease_expired", "worker stopped responding", True, moment)
         return len(rows)
+
+
+def release(
+    conn: sqlite3.Connection, *, stage_id: str, worker_id: str, now: datetime | None = None
+) -> None:
+    """Return a running stage to the queue during a graceful shutdown.
+
+    The attempt is given back, because the stage did not fail; it simply has to run again.
+    """
+    moment = now or utcnow()
+    with _immediate(conn):
+        row = _owned_stage(conn, stage_id, worker_id)
+        _check_stage("running", "pending")
+        conn.execute(
+            "UPDATE stages SET status = 'pending', attempt = max(attempt - 1, 0), "
+            "lease_owner = NULL, lease_expires_at = NULL, progress_json = NULL WHERE id = ?",
+            (stage_id,),
+        )
+        _event(conn, row["recording_id"], row["name"], "info", "released (worker shutdown)", moment)
