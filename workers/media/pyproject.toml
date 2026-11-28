@@ -5,6 +5,7 @@ description = "Bastlírna Studio media worker"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "boto3>=1.44.13",
+    "numpy>=2.5.5",
     "pydantic>=2.14.4",
 ]
 

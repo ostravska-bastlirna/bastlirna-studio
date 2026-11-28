@@ -188,21 +188,22 @@ cd workers/media && uv run pytest tests/runtime
 
 ### TASK-007: Synthetic media fixtures cover all input profiles
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § Testing strategy](PLAN.md#testing-strategy)
 - **Depends on:** TASK-002
-- **Files:** `workers/media/tests/fixtures/`
+- **Files:** `workers/media/tests/media_fixtures.py`, `workers/media/tests/conftest.py`, `workers/media/tests/test_media_fixtures.py`
 
 FFmpeg-generated few-second fixtures: camera with offset and drift, separate mic, screen, no screen, single video with embedded audio, split files.
 
 **Acceptance criteria:**
 
-- [ ] Fixtures are generated in tests, not committed as binaries above 1 MB.
+- [x] Fixtures are generated in tests, not committed as binaries above 1 MB.
+- [x] Ground truth (camera offset 1.5 s, 1000 ppm drift, screen offset 0.8 s, slide changes every 4 s) is verified by measurement, not assumed.
 
 **Verification:**
 
 ```bash
-cd workers/media && uv run pytest tests/fixtures
+cd workers/media && uv run pytest tests/test_media_fixtures.py
 ```
 
 **Notes:**
@@ -210,6 +211,9 @@ cd workers/media && uv run pytest tests/fixtures
 **History:**
 
 - 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Started.
+- 2026-11-28: The drift check failed with the first fixture (200 ppm gives only 2.4 ms over 12 s); drift exaggerated to 1000 ppm so short fixtures show it clearly.
+- 2026-11-28: Completed. Session-scoped FFmpeg fixtures (~8 s): 24-bit microphone WAV and split parts, camera MP4 with offset, drift and split parts, silent screen MKV with timed slides, single video with embedded audio, corrupt file. 8 tests verify streams, durations, splits, offset (within one frame), drift (within 1 ms), slide timing and corrupt-file rejection. Nothing binary is committed.
 
 ### TASK-008: Linux stages join → transcript run on fixtures
 
@@ -289,6 +293,7 @@ cd workers/media && uv run pytest tests/reels tests/metadata
 
 - 2026-11-28: Created from PLAN.md, blocked on Q1.
 - 2026-11-28: Unblocked: Q1 resolved.
+- 2026-11-28: Note: the local macOS FFmpeg (Homebrew) has no `ass` filter; burned-in subtitles need FFmpeg with libass (worker image, CI).
 
 ### TASK-011: AI editorial adapter with Ollama and strict validation
 
@@ -526,6 +531,8 @@ docker compose config --quiet && scripts/check-compose-limits.sh
 
 **Acceptance criteria:**
 
+- [ ] CI installs FFmpeg/FFprobe (with libass) so media fixture tests run instead of skipping.
+
 - [ ] Jobs use `runs-on: [self-hosted, linux, x64]` and the same PATH pinning and Buildx memory cap as the maintainer's other repositories.
 - [ ] Runner registration steps are documented for the owner in DEPLOY.md; no registration is performed by the agent.
 - [ ] All gates from R13; no secrets exposed to pull requests from forks; concurrency group prevents parallel heavy builds.
@@ -542,6 +549,7 @@ actionlint .github/workflows/ci.yml
 
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Unblocked: owner registers the runner himself (Q5); repo is prepared like the maintainer's other repositories.
+- 2026-11-28: Added FFmpeg requirement for media fixture tests (TASK-007).
 
 ### TASK-021: Health endpoints, metrics and dedicated Prometheus
 

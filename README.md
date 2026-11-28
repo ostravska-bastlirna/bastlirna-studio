@@ -18,7 +18,7 @@ Web app, uploads, media pipeline stages, AI suggestions, review, rendering, depl
 
 ## Local development
 
-Requirements: Node.js 22+, pnpm (the pinned version is selected automatically), uv, Python 3.12.
+Requirements: Node.js 22+, pnpm (the pinned version is selected automatically), uv, Python 3.12, FFmpeg with FFprobe (media tests skip without them), and Docker for the storage integration tests.
 
 ```bash
 pnpm install --frozen-lockfile
