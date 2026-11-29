@@ -12,11 +12,21 @@ Requires FFmpeg 7 or newer (`-/filter_complex` reads the filter graph from a fil
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from studio_worker.jobs.queue import Progress
+from studio_worker.pipeline.composition import (
+    BACKGROUND,
+    FRAME_COLOR,
+    HEIGHT,
+    WIDTH,
+    Box,
+    box,
+    load_layout,
+)
 from studio_worker.pipeline.editorial import load_chapters
 from studio_worker.pipeline.inputs import _relative, _resolve
 from studio_worker.pipeline.media import duration_of, ffmpeg, probe, stream
@@ -33,12 +43,6 @@ from studio_worker.pipeline.timeline import (
 from studio_worker.pipeline.workdir import read_manifest, work_dir, write_json, write_manifest
 from studio_worker.runtime.stages import StageContext, StageError
 
-WIDTH, HEIGHT = 1920, 1080
-# Derived from the Bastlírna brand manual (docs/brand.md); needs approval on a sample (Q11).
-BACKGROUND = "0x05080C"
-FRAME_COLOR = "0x1C5A72"
-SCREEN_BOX = (48, 135, 1440, 810)  # x, y, w, h
-CAMERA_BOX = (1488, 135, 384, 384)
 VIDEO_CODEC = (
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
     "-r", str(FPS), "-g", str(FPS * 2), "-bf", "2", "-video_track_timescale", "15360",
@@ -100,14 +104,31 @@ def _fit(width: int, height: int) -> str:
     )
 
 
-def _segment_graph(windows: list[tuple[int, str, float, float]], duration: float) -> str:
-    """Filter graph: background, optional framed screen, camera on top."""
+@dataclass(frozen=True)
+class Overlay:
+    """A still image shown from `start` to `end` seconds of a segment."""
+
+    input_index: int
+    box: Box
+    start: float
+    end: float
+
+
+def _segment_graph(
+    windows: list[tuple[int, str, float, float]],
+    duration: float,
+    layout: dict[str, Any],
+    overlays: Sequence[Overlay] = (),
+) -> str:
+    """Filter graph: background, optional framed screen, camera, then branding overlays."""
     parts = [f"color=c={BACKGROUND}:s={WIDTH}x{HEIGHT}:r={FPS}:d={duration:.6f}[bg0]"]
     layer = "bg0"
-    screen_present = any(role == "screen" for _, role, _, _ in windows)
-    if screen_present:
-        x, y, w, h = SCREEN_BOX
-        cx, cy, cw, ch = CAMERA_BOX
+    screen_box = box(layout, "screen")
+    camera_box = box(layout, "camera") or (0, 0, WIDTH, HEIGHT)
+    screen_present = screen_box is not None and any(role == "screen" for _, role, _, _ in windows)
+    if screen_present and screen_box is not None:
+        x, y, w, h = screen_box
+        cx, cy, cw, ch = camera_box
         parts.append(
             f"[{layer}]drawbox=x={x - 1}:y={y - 1}:w={w + 2}:h={h + 2}:color={FRAME_COLOR}:t=1,"
             f"drawbox=x={cx - 1}:y={cy - 1}:w={cw + 2}:h={ch + 2}:color={FRAME_COLOR}:t=1[bg1]"
@@ -118,11 +139,11 @@ def _segment_graph(windows: list[tuple[int, str, float, float]], duration: float
         # frame may sit a few ms later. Subtracting STARTPTS would shift the whole segment
         # earlier by up to one frame, so only the drift scale is applied.
         timing = f"setpts=PTS*{scale:.9f},fps={FPS}"
-        if role == "screen":
-            x, y, w, h = SCREEN_BOX
+        if role == "screen" and screen_box is not None:
+            x, y, w, h = screen_box
             fit = _fit(w, h)
         elif screen_present:
-            x, y, w, h = CAMERA_BOX
+            x, y, w, h = camera_box
             fit = f"crop='min(iw,ih)':'min(iw,ih)',scale={w}:{h}"
         else:
             x, y = 0, 0
@@ -130,8 +151,23 @@ def _segment_graph(windows: list[tuple[int, str, float, float]], duration: float
         parts.append(f"[{index}:v]{timing},{fit},setpts=PTS+{lead:.6f}/TB[v{index}]")
         parts.append(f"[{layer}][v{index}]overlay=x={x}:y={y}:eof_action=pass[l{index}]")
         layer = f"l{index}"
+    for number, overlay in enumerate(overlays):
+        x, y, _, _ = overlay.box
+        parts.append(
+            f"[{layer}][{overlay.input_index}:v]overlay=x={x}:y={y}"
+            f":enable='between(t,{overlay.start:.6f},{overlay.end:.6f})'[o{number}]"
+        )
+        layer = f"o{number}"
     parts.append(f"[{layer}]format=yuv420p[out]")
     return ";\n".join(parts) + "\n"
+
+
+@dataclass(frozen=True)
+class LowerThird:
+    image: Path
+    box: Box
+    start: float  # video time
+    end: float
 
 
 def _render_segment(
@@ -140,6 +176,8 @@ def _render_segment(
     segment: Segment,
     sources: list[tuple[str, Alignment]],
     folder: Path,
+    layout: dict[str, Any],
+    lower_third: LowerThird | None = None,
 ) -> Path:
     inputs: list[str] = []
     windows: list[tuple[int, str, float, float]] = []
@@ -150,8 +188,15 @@ def _render_segment(
         start, length, lead = window
         inputs += ["-ss", f"{start:.6f}", "-t", f"{length:.6f}", "-i", str(source.path)]
         windows.append((len(windows), role, source.scale, lead))
+    overlays: list[Overlay] = []
+    if lower_third is not None:
+        start = max(0.0, lower_third.start - segment.video_start)
+        end = min(segment.duration, lower_third.end - segment.video_start)
+        if end > start:
+            inputs += ["-i", str(lower_third.image)]
+            overlays.append(Overlay(len(windows), lower_third.box, start, end))
     graph = folder / f"segment-{number:04d}.graph"
-    graph.write_text(_segment_graph(windows, segment.duration), encoding="utf-8")
+    graph.write_text(_segment_graph(windows, segment.duration, layout, overlays), encoding="utf-8")
     output = folder / f"segment-{number:04d}.mp4"
     frames = round(segment.duration * FPS)
     ffmpeg(
@@ -257,11 +302,21 @@ def render(ctx: StageContext, _services: StageServices) -> None:
     intro = clips["intro"][1] if "intro" in clips else 0.0
     outro = clips["outro"][1] if "outro" in clips else 0.0
 
+    layout = load_layout(ctx.workspace, [role for role, _ in sources])
+    lower_third = None
+    lower_third_image = brand / "lower_third.png"
+    if lower_third_image.exists() and layout.get("lower_third"):
+        spec = layout["lower_third"]
+        x, y, w, h = (int(value) for value in spec["box"])
+        lower_third = LowerThird(
+            lower_third_image, (x, y, w, h), intro, intro + float(spec["seconds"])
+        )
+
     segments = build_segments(kept, intro)
     pieces: list[Path] = [clips["intro"][0]] if "intro" in clips else []
     for number, segment in enumerate(segments, start=1):
         ctx.check_cancelled()
-        pieces.append(_render_segment(ctx, number, segment, sources, folder))
+        pieces.append(_render_segment(ctx, number, segment, sources, folder, layout, lower_third))
         ctx.report_progress(Progress(completed=number, total=len(segments) + 2, unit="items"))
     if "outro" in clips:
         pieces.append(clips["outro"][0])
@@ -305,7 +360,8 @@ def render(ctx: StageContext, _services: StageServices) -> None:
     write_manifest(ctx.workspace, "render.json", {
         "output": _relative(ctx, output),
         "duration": duration,
-        "layout": "screen_camera" if any(r == "screen" for r, _ in sources) else "camera",
+        "layout": layout["layout"],
+        "lower_third": lower_third is not None,
         "intro_duration": intro,
         "outro_duration": outro,
         "segments": [
@@ -333,8 +389,15 @@ def validate_output(
         problems.append("video is not H.264")
     elif (video.get("width"), video.get("height")) != (WIDTH, HEIGHT):
         problems.append("video is not 1920x1080")
-    elif video.get("avg_frame_rate") not in (f"{FPS}/1",):
-        problems.append(f"frame rate {video.get('avg_frame_rate')} is not {FPS}")
+    elif video.get("r_frame_rate") != f"{FPS}/1":
+        problems.append(f"frame rate {video.get('r_frame_rate')} is not {FPS}")
+    elif (
+        video.get("nb_frames")
+        and abs(int(video["nb_frames"]) / FPS - float(video.get("duration", 0))) > 1 / FPS
+    ):
+        # The average rate may differ by a few ticks when the last frame is cut short;
+        # a constant 30 fps stream still has one frame per 1/30 s of its length.
+        problems.append("frame count does not match the length")
     if (
         audio is None
         or audio.get("codec_name") != "aac"

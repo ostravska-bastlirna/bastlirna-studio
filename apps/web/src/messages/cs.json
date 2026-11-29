@@ -295,7 +295,7 @@
       },
       "produce": {
         "title": "výroba",
-        "text": "Vyrenderuje finální video a reels, zkontroluje synchronizaci rtů, hlasitost a délky a připraví titulky a kapitoly na časové ose hotového videa."
+        "text": "Zvolí rozvržení obrazu, připraví intro, outro a jmenovku, vyrenderuje finální video a reels, zkontroluje synchronizaci rtů, hlasitost a délky a připraví titulky a kapitoly na časové ose hotového videa."
       },
       "store": {
         "title": "uložení",
@@ -319,7 +319,7 @@
       "lecture": {
         "name": "video přednášky",
         "file": "lecture.mp4",
-        "format": "1920×1080, H.264, zvuk -14 LUFS"
+        "format": "1920×1080, H.264, zvuk -14 LUFS, intro 4 s a outro 3 s"
       },
       "reels": {
         "name": "reels",
@@ -360,7 +360,7 @@
     "missing": "co ještě chybí",
     "missingList": [
       "Obrazovka pro tvou kontrolu a schválení. Teď nahrávka ve stavu čeká na tebe nemá tlačítko, jak ji pustit dál.",
-      "Kroky rozvržení a grafika (intro, outro, jmenovka). Návrh grafiky videa čeká na schválení.",
+      "Schválení podoby intra, outra a jmenovky na ukázce. Do té doby je grafika videa jen návrh.",
       "Stahování výstupů, archiv a nastavení ve webu.",
       "Opakování a zrušení zpracování z webu.",
       "Úklid starých souborů, produkční nasazení a monitoring."

@@ -39,8 +39,8 @@ const PHASES: Phase[] = [
     key: 'produce',
     where: 'worker',
     steps: [
-      { stage: 'layout', when: 'notYet' },
-      { stage: 'brand', when: 'notYet' },
+      { stage: 'layout', when: 'lecture' },
+      { stage: 'brand', when: 'lecture' },
       { stage: 'render', when: 'lecture' },
       { stage: 'reels', when: 'reels' },
       { stage: 'check' },

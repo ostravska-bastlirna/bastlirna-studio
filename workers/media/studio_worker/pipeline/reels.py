@@ -18,10 +18,11 @@ from PIL import Image, ImageDraw
 
 from studio_worker.jobs.queue import Progress
 from studio_worker.pipeline.captions import BOX, TEXT, build_captions, load_font, render_caption
+from studio_worker.pipeline.composition import BACKGROUND
 from studio_worker.pipeline.inputs import _relative, _resolve, recording_profile
 from studio_worker.pipeline.media import ffmpeg
 from studio_worker.pipeline.publish import publish
-from studio_worker.pipeline.render import BACKGROUND, Alignment, _alignment, _window
+from studio_worker.pipeline.render import Alignment, _alignment, _window
 from studio_worker.pipeline.services import StageServices
 from studio_worker.pipeline.timeline import FPS, Segment
 from studio_worker.pipeline.workdir import read_manifest, work_dir, write_manifest

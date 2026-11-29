@@ -32,17 +32,26 @@ GAP_BREAK = 0.6
 _CLITICS = {"a", "i", "k", "o", "s", "u", "v", "z", "A", "I", "K", "O", "S", "U", "V", "Z"}
 _NUMBER = re.compile(r"^\d[\d.,:%]*$")
 _FONT_DIRS = (Path("/usr/share/fonts"), Path("/usr/local/share/fonts"))
-_FONT_PATTERN = "IBMPlexMono-SemiBold.*"
 
 Font = ImageFont.FreeTypeFont | ImageFont.ImageFont
 
 
-def load_font(size: int = FONT_SIZE) -> Font:
-    """IBM Plex Mono SemiBold. A fallback font is allowed only when explicitly enabled."""
-    candidates = [os.environ["STUDIO_FONT_PATH"]] if os.environ.get("STUDIO_FONT_PATH") else []
-    for folder in _FONT_DIRS:
-        if folder.is_dir():
-            candidates += [str(path) for path in sorted(folder.rglob(_FONT_PATTERN))]
+def load_font(size: int = FONT_SIZE, weight: str = "SemiBold") -> Font:
+    """IBM Plex Mono in the given weight. A fallback font only when explicitly enabled.
+
+    STUDIO_FONT_PATH may point to one font file or to a directory with the Plex files.
+    """
+    pattern = f"IBMPlexMono-{weight}.*"
+    folders: list[Path] = []
+    candidates: list[str] = []
+    override = os.environ.get("STUDIO_FONT_PATH")
+    if override and Path(override).is_dir():
+        folders.append(Path(override))
+    elif override:
+        candidates.append(override)
+    folders += [folder for folder in _FONT_DIRS if folder.is_dir()]
+    for folder in folders:
+        candidates += [str(path) for path in sorted(folder.rglob(pattern))]
     for candidate in candidates:
         if Path(candidate).is_file():
             return ImageFont.truetype(candidate, size)

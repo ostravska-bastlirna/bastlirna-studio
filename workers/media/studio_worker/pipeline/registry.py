@@ -6,10 +6,12 @@ from collections.abc import Callable
 
 from studio_worker.ai.stage import ai_editorial
 from studio_worker.pipeline.alignment import audio, sync
+from studio_worker.pipeline.brand import brand
 from studio_worker.pipeline.check import check
 from studio_worker.pipeline.edit_plan import edit_plan
 from studio_worker.pipeline.editorial import highlights
 from studio_worker.pipeline.inputs import ingest, join, probe_stage, proxy
+from studio_worker.pipeline.layout import layout
 from studio_worker.pipeline.metadata import metadata
 from studio_worker.pipeline.persist import persist
 from studio_worker.pipeline.reels import previews, reels
@@ -30,6 +32,8 @@ _STAGES: dict[str, Callable[[StageContext, StageServices], None]] = {
     "edit_plan": edit_plan,
     "highlights": highlights,
     "previews": previews,
+    "layout": layout,
+    "brand": brand,
     "render": render,
     "reels": reels,
     "check": check,

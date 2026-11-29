@@ -446,7 +446,7 @@ pnpm --filter web test && pnpm --filter web test:e2e
 
 ### TASK-016: Bastlírna branding for UI and video templates
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Open questions](PLAN.md#open-questions)
 - **Depends on:** TASK-012
 - **Files:** `branding/`, `apps/web/src/app/globals.css`, `docs/brand.md`
@@ -464,10 +464,12 @@ grep -rniE 'shadow|gradient|rounded-(sm|md|lg|xl|full)' apps/web/src branding ||
 
 **Notes:**
 
-- Blocks real recordings: `buildStagePlan` schedules `layout` and `brand` for `lecture_video`, but neither stage is registered, so such a recording fails there with `stage_not_implemented`. Layout selection already happens inside `render`; decide whether `layout` stays a separate stage.
+- `layout` (composition in `layout.json`, checks synchronization before render) and `brand` (intro, outro, lower third with Pillow + FFmpeg) are registered; render draws from them. A test keeps every planned stage registered.
+- The look is Derived (Q11): needs approval on a rendered sample with the real IBM Plex Mono before broad use.
 
 **History:**
 
+- 2026-11-29: Started. Layout and brand stages implemented and tested; render validation now checks a constant 30 fps by frame count (the average rate drifted when the last frame was cut short, which failed renders without cuts).
 - 2026-11-28: Created from PLAN.md, blocked on Q2 and Q6.
 - 2026-11-28: Q2 resolved; still blocked on Q6 (no working Zemiro key yet).
 - 2026-11-28: Unblocked: brand manual v9 read with a new Zemiro key and extracted to docs/brand.md.

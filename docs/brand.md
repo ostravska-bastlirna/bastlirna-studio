@@ -80,10 +80,10 @@ Minimum text 16 px, labels 12 px `[visual.accessibility.textMinimums]`. No eyebr
 | Web UI | colors, typography, layout | **Approved 2026-11-29 on the processing screen:** Tailwind tokens from the table above, radius 0, IBM Plex Mono (self-hosted), no shadows, terminal frames, circuit-trace progress with step animations. **Deviation by owner decision:** no 48 px background grid in the app. |
 | Editorial AI output | voice, governance | Prompt includes tone and banned terms; validator rejects banned terms and emoji bullets; all outputs are drafts for review |
 | Thumbnails and social graphics | imagery, logo | **Derived:** terminal window frame, dithered speaker frame, lowercase title, amber only for the date |
-| Intro and outro | motion, logo | **Derived:** step-based typing of `> ./bastlirna --mesto=ostrava`, then speaker and title; outro with lockup |
-| Lower thirds and speaker cards | typography, layout | **Derived:** `#0B1219` bar with 1 px `#1C5A72` frame, name in `#F0F1ED`, title in `#A9B3BF` |
+| Intro and outro | motion, logo | **Derived:** 4 s intro in a terminal window (three squares, file label, status line): step-based typing of `> ./bastlirna --mesto=ostrava`, then the lowercase title, speaker and event line with the date in amber, blinking cursor. 3 s outro: 16×16 mark scaled ×10 (nearest neighbour) with the `bastlírna_ostrava` lockup and the event line. Silent. Implemented in `workers/media/studio_worker/pipeline/brand.py`; awaits approval on a sample |
+| Lower thirds and speaker cards | typography, layout | **Derived:** `#0B1219` card with 1 px `#1C5A72` frame, name in `#F0F1ED` (SemiBold), title in `#A9B3BF`, for the first 8 s after the intro: under the camera in the screen layout (384×120), bottom left in the camera layout (720×120) |
 | Reel subtitles and layout | typography, contrast | **Approved 2026-11-28 on a sample:** camera on top, screen below, subtitles in IBM Plex Mono SemiBold `#F0F1ED` on a `#05080C` box centered on the camera/screen seam, keywords in `#2FD6FF` (amber reserved for dates), speaker bar at the bottom |
-| Video background | layout, imagery | **Derived:** `#05080C` with the 48 px grid in `#1C5A72` at low opacity |
+| Video background | layout, imagery | **Derived:** plain `#05080C` (the 48 px grid is left out, like in the app, until the owner decides otherwise); screen 1440×810 framed at 48,135, camera 384×384 at 1488,135 (`pipeline/composition.py`) |
 
 ## Missing from the manual
 
