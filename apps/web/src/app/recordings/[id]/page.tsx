@@ -1,4 +1,4 @@
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import { ProcessingView } from '@/components/processing/processing-view';
 import { requireViewer } from '@/lib/auth/viewer';
@@ -13,6 +13,11 @@ const RecordingPage = async ({ params }: RecordingPageProps) => {
 
   if (!id || !recording) {
     notFound();
+  }
+
+  // Before submission the recording is about its files, not its pipeline.
+  if (recording.status === 'DRAFT' || recording.status === 'UPLOADING') {
+    redirect(`/recordings/${id}/upload`);
   }
 
   return <ProcessingView initial={recording} initialEvents={recentEvents(id)} />;

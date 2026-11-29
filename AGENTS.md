@@ -42,6 +42,8 @@ Internal media postproduction tool for Ostravská Bastlírna meetup recordings. 
 | Migrations | edit `packages/db/migrations/*.sql`, then `pnpm --filter @studio/db generate` (embedded copy for bundlers; a test checks they match) |
 | Worker | `cd workers/media && uv run python -m studio_worker` (settings from `.env`, see `.env.example`) |
 | Local storage | `docker compose -f docker-compose.yml -f compose.dev.yaml up -d --wait rustfs` (needs `.env` from `.env.example`) |
+| Local uploads | `docker compose -f docker-compose.yml -f compose.dev.yaml up -d --wait rustfs upload`; the web app then needs `TUSD_URL=http://127.0.0.1:18080`, `TUSD_HOOK_SECRET` and the `S3_*` settings |
+| Upload E2E | `pnpm --filter @studio/web test:e2e` against a running web app with uploads configured (skips otherwise) |
 | Contracts | `pnpm contracts:generate` after changing `packages/contracts/src`; `pnpm contracts:check` fails on stale output |
 
 Contracts: edit only the Zod sources in `packages/contracts/src`. `packages/contracts/schemas`, `packages/contracts/fixtures`, `packages/contracts/generated` and `workers/media/studio_worker/contracts` are generated — never edit them by hand.

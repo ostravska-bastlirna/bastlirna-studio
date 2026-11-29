@@ -17,5 +17,7 @@ export const proxy = async (request: NextRequest) => {
 };
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+  // /files streams large bodies (proxy.ts would buffer them) and /api/uploads/hooks is
+  // called by tusd; both authorise inside their route handlers.
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|files/|files$|api/uploads/hooks$).*)'],
 };

@@ -25,6 +25,22 @@ export const env = createEnv({
       ),
     // Local development only: acts as this organizer without Cloudflare Access.
     STUDIO_DEV_USER_EMAIL: isProduction ? z.undefined() : z.email().optional(),
+    // Internal tusd base URL (never public; /files is proxied through this app).
+    TUSD_URL: isProduction ? z.url() : z.url().optional(),
+    // Signs the viewer assertion the /files proxy passes to tusd hooks.
+    TUSD_HOOK_SECRET: isProduction ? z.string().min(32) : z.string().min(32).optional(),
+    MAX_UPLOAD_BYTES: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(50 * 1024 ** 3),
+    // Private RustFS bucket: reads only (container check, later playback).
+    S3_ENDPOINT: isProduction ? z.url() : z.url().optional(),
+    S3_BUCKET: isProduction ? z.string().min(3) : z.string().min(3).optional(),
+    S3_ACCESS_KEY_ID: isProduction ? z.string().min(3) : z.string().min(3).optional(),
+    S3_SECRET_ACCESS_KEY: isProduction ? z.string().min(8) : z.string().min(8).optional(),
+    S3_REGION: z.string().default('us-east-1'),
+    PIPELINE_VERSION: z.string().min(1).default('0.1.0'),
   },
   experimental__runtimeEnv: {},
   emptyStringAsUndefined: true,

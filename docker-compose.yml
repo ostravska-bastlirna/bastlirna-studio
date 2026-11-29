@@ -50,7 +50,54 @@ services:
     stop_grace_period: 30s
     logging: *logging
 
+  upload:
+    # Resumable uploads (tus). Reached only through the web app's /files proxy; every
+    # upload is authorised by the web app's hooks. Pinned tag and digest (v2.10.1).
+    image: tusproject/tusd:v2.10.1@sha256:7b1c552a8b42f4b36cb01f2a3bd49f82ab078b2eefd191459e716141dd50376c
+    command:
+      - -host=0.0.0.0
+      - -port=8080
+      - -base-path=/files/
+      - -s3-bucket=${S3_BUCKET:?Set S3_BUCKET}
+      - -s3-endpoint=http://bastlirna-studio-rustfs:9000
+      - -s3-max-buffered-parts=4
+      - -max-size=${MAX_UPLOAD_BYTES:-53687091200}
+      - -disable-download
+      - -hooks-http=http://bastlirna-studio-web:3200/api/uploads/hooks
+      - -hooks-enabled-events=pre-create,post-finish,pre-terminate
+      - -hooks-http-retry=3
+      - -show-greeting=false
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}
+      AWS_REGION: ${S3_REGION:-us-east-1}
+    volumes:
+      # Parts are buffered on disk before they go to RustFS (at most 4 x 50 MiB).
+      - upload-tmp:/tmp
+    networks:
+      internal:
+        aliases:
+          - bastlirna-studio-upload
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    cpus: 0.5
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 128
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging: *logging
+
 volumes:
+  upload-tmp:
+    name: bastlirna-studio-upload-tmp
   rustfs-data:
     name: bastlirna-studio-rustfs-data
   rustfs-logs:

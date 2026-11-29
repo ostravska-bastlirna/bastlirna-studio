@@ -17,9 +17,17 @@ const DashboardPage = async () => {
       className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-8 sm:px-8 sm:py-12"
     >
       <TypedPrompt command={t('app.prompt')} />
-      <h1 className="text-4xl leading-[0.95] font-semibold tracking-[-0.06em] lowercase sm:text-6xl">
-        {t('dashboard.title')}
-      </h1>
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <h1 className="text-4xl leading-[0.95] font-semibold tracking-[-0.06em] lowercase sm:text-6xl">
+          {t('dashboard.title')}
+        </h1>
+        <Link
+          href="/recordings/new"
+          className="bg-azure px-5 py-3 text-sm font-medium text-ground hover:bg-azure-bright"
+        >
+          {t('dashboard.new')}
+        </Link>
+      </div>
       {recordings.length === 0 ? (
         <p className="text-sm text-muted">{t('dashboard.empty')}</p>
       ) : (

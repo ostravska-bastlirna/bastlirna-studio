@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from studio_worker.jobs.db import connect
+from studio_worker.ids import new_ulid
+from studio_worker.jobs.db import connect, iso, utcnow
 from studio_worker.paths import safe_join
 from studio_worker.pipeline.media import duration_of, ffmpeg, probe, stream
 from studio_worker.pipeline.services import StageServices
@@ -39,6 +41,29 @@ _ORIGINALS_QUERY = (
     "WHERE recording_id = ? AND available = 1 "
     f"AND kind IN ({_PLACEHOLDERS}) ORDER BY kind, object_key"
 )
+# Parts uploaded through tusd (web app). Their SHA-256 is computed on the first download
+# and stored as an `original_*` artifact, so retries verify against it.
+_UPLOADS_QUERY = (
+    "SELECT role, object_key, size_bytes, extension FROM uploads "
+    "WHERE recording_id = ? AND status = 'uploaded' ORDER BY role, part"
+)
+_REGISTER_ORIGINAL = """
+INSERT INTO artifacts (id, recording_id, stage_id, kind, object_key, sha256, size_bytes,
+                       content_type, available, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+ON CONFLICT (object_key) DO NOTHING
+"""
+CONTENT_TYPES = {
+    "mp4": "video/mp4",
+    "m4v": "video/mp4",
+    "mov": "video/quicktime",
+    "mkv": "video/x-matroska",
+    "webm": "video/webm",
+    "wav": "audio/wav",
+    "flac": "audio/flac",
+    "mp3": "audio/mpeg",
+    "m4a": "audio/mp4",
+}
 PROXY_FPS = 30
 
 
@@ -66,18 +91,68 @@ def recording_profile(ctx: StageContext) -> tuple[str, dict[str, Any]]:
     return str(row["profile"]), data
 
 
-def ingest(ctx: StageContext, services: StageServices) -> None:
-    profile, _ = recording_profile(ctx)
+@dataclass(frozen=True)
+class _Original:
+    role: str
+    key: str
+    sha256: str | None
+    size_bytes: int | None
+    extension: str | None
+
+
+def _originals(ctx: StageContext) -> list[_Original]:
     conn = connect(ctx.settings.database_path)
     try:
-        rows = conn.execute(_ORIGINALS_QUERY, (ctx.claim.recording_id, *ROLE_BY_KIND)).fetchall()
+        registered = conn.execute(
+            _ORIGINALS_QUERY, (ctx.claim.recording_id, *ROLE_BY_KIND)
+        ).fetchall()
+        uploaded = conn.execute(_UPLOADS_QUERY, (ctx.claim.recording_id,)).fetchall()
     finally:
         conn.close()
+    found = {
+        row["object_key"]: _Original(
+            ROLE_BY_KIND[row["kind"]], row["object_key"], row["sha256"], None, None
+        )
+        for row in registered
+    }
+    for row in uploaded:
+        if row["object_key"] not in found:
+            found[row["object_key"]] = _Original(
+                row["role"], row["object_key"], None, row["size_bytes"], row["extension"]
+            )
+    # Keys embed a zero-padded part number, so key order is part order within a role.
+    return sorted(found.values(), key=lambda item: (item.role, item.key))
+
+
+def _register(ctx: StageContext, original: _Original, sha256: str, size_bytes: int) -> None:
+    if original.size_bytes is not None and size_bytes != original.size_bytes:
+        raise StageError(
+            "invalid_input",
+            f"{original.role} part size differs from the finished upload",
+            retryable=False,
+        )
+    kind = next(kind for kind, role in ROLE_BY_KIND.items() if role == original.role)
+    content_type = CONTENT_TYPES.get(original.extension or "", "application/octet-stream")
+    conn = connect(ctx.settings.database_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute(
+            _REGISTER_ORIGINAL,
+            (new_ulid(), ctx.claim.recording_id, ctx.claim.stage_id, kind, original.key, sha256,
+             size_bytes, content_type, iso(utcnow())),
+        )  # fmt: skip
+        conn.execute("COMMIT")
+    finally:
+        conn.close()
+
+
+def ingest(ctx: StageContext, services: StageServices) -> None:
+    profile, _ = recording_profile(ctx)
     sources: dict[str, list[str]] = {}
-    for row in rows:
+    for original in _originals(ctx):
         ctx.check_cancelled()
-        role = ROLE_BY_KIND[row["kind"]]
-        match = _EXTENSION.search(row["object_key"])
+        role = original.role
+        match = _EXTENSION.search(original.key)
         if match is None:
             raise StageError(
                 "invalid_input", f"{role} object has no file extension", retryable=False
@@ -87,11 +162,20 @@ def ingest(ctx: StageContext, services: StageServices) -> None:
             ctx.workspace, "originals", role, f"{len(parts) + 1:02d}.{match.group(1)}"
         )
         try:
-            services.store.download(row["object_key"], destination, expected_sha256=row["sha256"])
+            stored = services.store.download(
+                original.key, destination, expected_sha256=original.sha256
+            )
         except ChecksumMismatchError as error:
             raise StageError(
                 "checksum_mismatch", f"{role} part {len(parts) + 1} is corrupted", retryable=True
             ) from error
+        if original.sha256 is None:
+            if stored.sha256 is None:
+                raise StageError(
+                    "checksum_missing", f"{role} part {len(parts) + 1} has no checksum",
+                    retryable=True,
+                )  # fmt: skip
+            _register(ctx, original, stored.sha256, stored.size_bytes)
         parts.append(_relative(ctx, destination))
     missing = [role for role in REQUIRED_ROLES[profile] if role not in sources]
     if missing:

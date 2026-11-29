@@ -7,7 +7,8 @@
   "dashboard": {
     "title": "zpracování nahrávek",
     "empty": "Zatím tu nic není. Až nahraješ první přednášku, uvidíš tady její zpracování.",
-    "open": "Otevřít"
+    "open": "Otevřít",
+    "new": "Nová nahrávka"
   },
   "status": {
     "DRAFT": "rozpracováno",
@@ -82,5 +83,146 @@
   },
   "errors": {
     "notFound": "Tahle nahrávka neexistuje nebo byla smazána."
+  },
+  "newRecording": {
+    "title": "nová nahrávka",
+    "back": "Zpět na přehled",
+    "intro": "Vyplň údaje o přednášce. Soubory nahraješ v dalším kroku a zpracování spustíš, až budou všechny nahrané.",
+    "talk": "přednáška",
+    "talkTitle": "Název přednášky",
+    "speakerName": "Přednášející",
+    "talkDescription": "Popis",
+    "talkDescriptionHint": "Nepovinné. Pomůže s popisem na YouTube.",
+    "event": "akce",
+    "eventName": "Název akce",
+    "eventDate": "Datum akce",
+    "language": "Jazyk přednášky",
+    "languages": {
+      "cs": "čeština",
+      "sk": "slovenština",
+      "en": "angličtina"
+    },
+    "vocabulary": "Slovník",
+    "vocabularyHint": "Jména, značky a zkratky, které má přepis napsat správně. Odděl je čárkou nebo novým řádkem.",
+    "editorialInstructions": "Pokyny ke střihu",
+    "editorialInstructionsHint": "Nepovinné. Například: vystřihni úvodní technické potíže.",
+    "sources": "co máš nahrané",
+    "profiles": {
+      "camera_mic": {
+        "label": "kamera + mikrofon",
+        "files": "video z kamery a zvuk z mikrofonu"
+      },
+      "camera_mic_screen": {
+        "label": "kamera + mikrofon + obrazovka",
+        "files": "video z kamery, zvuk z mikrofonu a záznam obrazovky"
+      },
+      "single_video": {
+        "label": "jedno video",
+        "files": "jeden hotový záznam se zvukem"
+      }
+    },
+    "mode": "kontrola",
+    "modes": {
+      "review": {
+        "label": "s mou kontrolou",
+        "hint": "Před finálním renderem se zpracování zastaví a počká na tebe."
+      },
+      "automatic": {
+        "label": "automaticky",
+        "hint": "Bez zastavení, pokud projdou všechny kontroly. Jinak počká na tebe."
+      }
+    },
+    "outputs": "výstupy",
+    "outputLabels": {
+      "lecture_video": "video přednášky",
+      "reels": "reels",
+      "transcript": "přepis",
+      "subtitles": "titulky",
+      "youtube_metadata": "popis a kapitoly na YouTube"
+    },
+    "consent": "Přednášející souhlasí se zpracováním a zveřejněním záznamu.",
+    "submit": "Vytvořit a nahrát soubory",
+    "submitting": "Vytvářím…",
+    "errors": {
+      "required": "Vyplň toto pole.",
+      "tooLong": "Text je moc dlouhý.",
+      "date": "Zadej platné datum.",
+      "consent": "Bez souhlasu přednášejícího nahrávku nezpracujeme.",
+      "outputs": "Vyber aspoň jeden výstup.",
+      "invalid": "Zkontroluj tuto hodnotu.",
+      "summary": "Formulář má chyby, oprav označená pole."
+    },
+    "editing": "přepis a střih"
+  },
+  "upload": {
+    "title": "nahrání souborů",
+    "intro": "Nahrávání pokračuje i po výpadku spojení. Když zavřeš okno, po návratu vyber stejný soubor a naváže se tam, kde skončilo.",
+    "back": "Zpět na přehled",
+    "roles": {
+      "camera": "kamera",
+      "microphone": "mikrofon",
+      "screen": "obrazovka",
+      "video": "video"
+    },
+    "roleHints": {
+      "camera": "MP4, MOV, MKV nebo WebM",
+      "microphone": "WAV, FLAC, MP3 nebo M4A",
+      "screen": "MP4, MOV, MKV nebo WebM",
+      "video": "MP4, MOV, MKV nebo WebM se zvukem"
+    },
+    "parts": "Nahrávka rozdělená do více souborů? Vyber je všechny najednou, seřadí se podle názvu.",
+    "choose": "Vybrat soubory",
+    "drop": "nebo je sem přetáhni",
+    "part": "část {part}",
+    "tags": {
+      "uploading": "[>>]",
+      "paused": "[||]",
+      "verifying": "[..]",
+      "uploaded": "[ok]",
+      "rejected": "[chyba]",
+      "failed": "[chyba]",
+      "queued": "[ ]"
+    },
+    "state": {
+      "queued": "čeká",
+      "uploading": "nahrává se",
+      "paused": "pozastaveno",
+      "verifying": "kontroluji soubor",
+      "uploaded": "nahráno",
+      "rejected": "soubor nejde použít",
+      "failed": "nahrávání selhalo"
+    },
+    "bytes": "{completed} z {total}",
+    "speed": "{speed}/s",
+    "pause": "Pozastavit",
+    "resume": "Pokračovat",
+    "retry": "Zkusit znovu",
+    "remove": "Odebrat",
+    "rejections": {
+      "unrecognized_format": "Obsah neodpovídá videu ani zvuku. Nahraj původní soubor z kamery nebo rekordéru.",
+      "size_mismatch": "Soubor dorazil neúplný. Nahraj ho znovu.",
+      "replaced": "Nahrazeno novějším nahráním.",
+      "unsupported_extension": "Tenhle typ souboru sem nepatří.",
+      "too_large": "Soubor je větší, než studio dovolí.",
+      "part_taken": "Tahle část už je nahraná. Nejdřív ji odeber.",
+      "recording_locked": "Nahrávka už se zpracovává, soubory nejde měnit.",
+      "role_not_needed": "Tenhle zdroj nahrávka nepotřebuje.",
+      "empty_file": "Soubor je prázdný.",
+      "unauthorized": "Přihlášení vypršelo. Obnov stránku.",
+      "upload_service_unavailable": "Služba pro nahrávání neodpovídá. Zkus to za chvíli.",
+      "uploads_not_configured": "Nahrávání není na tomhle serveru nastavené.",
+      "unknown": "Nahrávání selhalo. Zkus to znovu."
+    },
+    "problems": {
+      "missing_role": "Chybí {role}.",
+      "missing_part": "{role}: chybí část {part}.",
+      "in_progress": "{role}: část {part} se ještě nahrává.",
+      "rejected": "{role}: část {part} nejde použít, odeber ji."
+    },
+    "ready": "[ok] Všechno je nahrané.",
+    "submit": "Spustit zpracování",
+    "submitting": "Spouštím…",
+    "notConfigured": "Nahrávání není na tomhle serveru nastavené (chybí tusd nebo úložiště).",
+    "resumeHint": "Nahrávání se přerušilo. Vyber stejný soubor znovu a naváže tam, kde skončilo."
   }
 }

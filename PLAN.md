@@ -110,7 +110,7 @@ Optional artifact: FCPXML from 06 if it remains useful.
 | --- | --- | --- | --- |
 | D1 Upstream reuse | Vendor + patch; git submodule; reimplement | Own Python implementation, agent-cut as inspiration only; Rust `pk` dropped | Owner decision 2026-11-28 (Q1); SQLite + web UI replace `pk` |
 | D2 Job queue | Temporal, Redis/BullMQ, SQLite | SQLite state machine, `BEGIN IMMEDIATE` claims, leases | Brief requirement; single host, single worker |
-| D3 Uploads | Uppy XHR to Next.js; Uppy + tusd (S3 store); presigned multipart | Uppy + **tusd** with S3 store to RustFS, pre-create/post-finish hooks to web | Resumable, streams to object storage, no Node buffering, RustFS stays private |
+| D3 Uploads | Uppy XHR to Next.js; Uppy + tusd (S3 store); presigned multipart | **tus-js-client** (Uppy's tus engine, own branded UI) + **tusd** with S3 store to RustFS, pre-create/post-finish/pre-terminate hooks to web | Resumable, streams to object storage, no Node buffering, RustFS stays private |
 | D4 Transcription | whisper.cpp, faster-whisper, OpenAI API | faster-whisper (CPU int8 default) | Brief; word timestamps; CTranslate2 respects thread limits |
 | D5 Final render | Remotion for everything; FFmpeg concat/filtergraph | FFmpeg filtergraph from approved cut list; Remotion only for intro/outro/cards | Deterministic, streaming, bounded memory |
 | D6 Metrics | Add Prometheus; Grafana SQLite plugin; push to existing Postgres | Dedicated `bastlirna-studio-prometheus` (pinned, 15-day and size-capped retention) scraping Studio only; the existing Grafana gets it as a datasource | Owner decision (Q7); no new Grafana. Adding the datasource changes another stack's Grafana and needs approval at that time |
@@ -147,7 +147,7 @@ Environment variables (all server-side): `DATABASE_PATH`, `S3_ENDPOINT`, `S3_BUC
 
 - Cloudflare Zero Trust Access protects the hostname. The app still verifies the `Cf-Access-Jwt-Assertion` signature, issuer and `aud` on every request (a request reaching the container from the shared network without a valid token is rejected) and checks the email against `ORGANIZER_EMAILS`. CSRF: origin check on mutating routes.
 - Prometheus has no authentication: on the shared network it is reachable by other containers. It holds only low-cardinality operational metrics; `/api/metrics` on web requires `METRICS_TOKEN`.
-- tusd reachable only through the web app (`/files/*`), each upload authorized by the pre-create hook against a recording owned by the session; hook calls signed with `TUSD_HOOK_SECRET`.
+- tusd reachable only through the web app (`/files/*`, a streaming route handler outside `proxy.ts`, which would buffer bodies). The route verifies Access and adds a viewer assertion signed with `TUSD_HOOK_SECRET`; tusd forwards it to its hooks, which accept nothing without a valid, fresh signature. Any organizer may upload to any open recording (organizers share all recordings). Storage keys come from recording and upload IDs, never from file names.
 - RustFS: dedicated credentials, private bucket, no anonymous policy, no host ports, not on the shared network.
 - Playback/download through authenticated range-proxy routes; no public presigned URLs to internal hosts.
 - Worker: argument-array subprocesses, timeouts, process-group kill, bounded output capture, sanitized file names, path containment checks for the workspace.

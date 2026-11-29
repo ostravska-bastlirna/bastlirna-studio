@@ -275,3 +275,76 @@ def test_missing_required_input_fails_at_ingest(
     _process(conn, db_path, tmp_path, store)
 
     assert _errors(conn, recording) == ["ingest:invalid_input"]
+
+
+def _upload(
+    conn: sqlite3.Connection,
+    store_root: Path,
+    recording_id: str,
+    role: str,
+    paths: Sequence[Path],
+    *,
+    size_offset: int = 0,
+) -> list[str]:
+    """Register parts the way the web app does after tusd finished them."""
+    store = LocalObjectStore(store_root)
+    keys = []
+    for part, path in enumerate(paths, start=1):
+        upload_id = new_id()
+        extension = path.suffix.lower().removeprefix(".")
+        key = f"recordings/{recording_id}/originals/{role}/part-{part:02d}-{upload_id.lower()}.{extension}"
+        store.upload(key, path, content_type="application/octet-stream")
+        conn.execute(
+            "INSERT INTO uploads (id, recording_id, role, part, object_key, file_name, extension, "
+            "size_bytes, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, "
+            "?, 'uploaded', 'test', '2026-11-28T10:00:00.000Z', '2026-11-28T10:00:00.000Z')",
+            (upload_id, recording_id, role, part, key, path.name, extension,
+             path.stat().st_size + size_offset),
+        )  # fmt: skip
+        keys.append(key)
+    return keys
+
+
+def test_uploaded_parts_become_checksummed_originals(
+    media: MediaFixtures, conn: sqlite3.Connection, db_path: Path, tmp_path: Path
+) -> None:
+    store = tmp_path / "store"
+    recording = _create(conn, store, "camera_mic", {}, plan=["ingest", "join", "probe"])
+    cameras = _upload(conn, store, recording, "camera", list(media.camera_parts))
+    (microphone,) = _upload(conn, store, recording, "microphone", [media.microphone])
+    _keep_workspace(conn, recording)
+
+    workspace = _process(conn, db_path, tmp_path, store)
+
+    assert _errors(conn, recording) == []
+    rows = conn.execute(
+        "SELECT kind, object_key, sha256, size_bytes, content_type FROM artifacts "
+        "WHERE recording_id = ? ORDER BY object_key",
+        (recording,),
+    ).fetchall()
+    expected = [*zip(cameras, media.camera_parts, strict=True), (microphone, media.microphone)]
+    assert [tuple(row) for row in rows] == [
+        (
+            "original_camera" if "/camera/" in key else "original_microphone",
+            key,
+            sha256_file(path),
+            path.stat().st_size,
+            "video/mp4" if path.suffix == ".mp4" else "audio/wav",
+        )
+        for key, path in sorted(expected)
+    ]
+    sources = _manifest(workspace, recording, "ingest.json")["sources"]
+    assert len(sources["camera"]) == len(media.camera_parts)
+
+
+def test_uploaded_part_with_a_different_size_is_rejected(
+    media: MediaFixtures, conn: sqlite3.Connection, db_path: Path, tmp_path: Path
+) -> None:
+    store = tmp_path / "store"
+    recording = _create(conn, store, "camera_mic", {}, plan=["ingest"])
+    _upload(conn, store, recording, "camera", [media.camera], size_offset=1)
+    _upload(conn, store, recording, "microphone", [media.microphone])
+
+    _process(conn, db_path, tmp_path, store)
+
+    assert _errors(conn, recording) == ["ingest:invalid_input"]

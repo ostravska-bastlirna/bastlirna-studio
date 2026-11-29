@@ -370,10 +370,10 @@ pnpm --filter web test && pnpm --filter web build
 
 ### TASK-013: Recording creation and resumable upload via tusd
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
 - **Depends on:** TASK-004, TASK-005, TASK-012
-- **Files:** `apps/web/`, `docker-compose.yml`
+- **Files:** `apps/web/`, `packages/contracts/src/upload.ts`, `packages/db/src/uploads.ts`, `packages/db/migrations/0002_uploads.sql`, `workers/media/studio_worker/pipeline/inputs.py`, `docker-compose.yml`, `compose.dev.yaml`
 
 **Acceptance criteria:**
 
@@ -382,14 +382,20 @@ pnpm --filter web test && pnpm --filter web build
 **Verification:**
 
 ```bash
-pnpm --filter web test:e2e -- upload
+pnpm --filter @studio/web test:e2e
 ```
 
 **Notes:**
 
+- Upload parts live in `uploads` (migration 0002); the worker's ingest turns finished parts into `original_*` artifacts with a SHA-256 on first download and checks their size (`MIN_SCHEMA_VERSION` 2).
+- Validation before `QUEUED`: allowed role per profile, extension per role, size limit, container recognised from the first bytes (post-finish hook, ranged GET), every part finished and numbered without gaps.
+- Removed parts keep their stored object until retention (TASK-017) deletes unreferenced originals.
+- New web settings (server-only): `TUSD_URL`, `TUSD_HOOK_SECRET`, `MAX_UPLOAD_BYTES`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `PIPELINE_VERSION`.
+
 **History:**
 
 - 2026-11-28: Created from PLAN.md.
+- 2026-11-29: Started. tusd pinned to v2.10.1 (v2.10.2 to v2.10.4 are younger than two weeks). `proxy.ts` buffers request bodies up to 10 MB and truncates the rest, so `/files` is a streaming route handler outside the proxy matcher. Unit tests for contracts, DB, hooks, signature and worker adoption pass; the real tusd + RustFS E2E is pending.
 
 ### TASK-014: Processing view with SSE, logs, retry and cancel
 
@@ -474,6 +480,7 @@ grep -rniE 'shadow|gradient|rounded-(sm|md|lg|xl|full)' apps/web/src branding ||
 **Acceptance criteria:**
 
 - [ ] Originals of failed/incomplete jobs and final artifacts are never auto-deleted; metadata survives cleanup (tests).
+- [ ] Objects of removed or replaced upload parts (`uploads.status = 'removed'`) and abandoned tus uploads (`.info`, `.part`, open multipart uploads) are cleaned up.
 
 **Verification:**
 

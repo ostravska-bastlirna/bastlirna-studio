@@ -1,4 +1,4 @@
-import type { RecordingStatus, StageName, StageStatus } from '@studio/contracts';
+import type { ProcessingProfile, RecordingStatus, StageName, StageStatus } from '@studio/contracts';
 
 import type { StudioDatabase } from './connection';
 
@@ -34,6 +34,7 @@ export type RecordingProgressView = {
   speakerName: string;
   eventName: string;
   eventDate: string;
+  profile: ProcessingProfile;
   mode: string;
   updatedAt: string;
   revision: number;
@@ -56,6 +57,7 @@ type RecordingRow = {
   id: string;
   status: RecordingStatus;
   status_reason: string | null;
+  profile: ProcessingProfile;
   mode: string;
   input_json: string;
   updated_at: string;
@@ -94,6 +96,7 @@ const toView = (db: StudioDatabase, row: RecordingRow): RecordingProgressView =>
     speakerName: String(input.speakerName ?? ''),
     eventName: String(input.eventName ?? ''),
     eventDate: String(input.eventDate ?? ''),
+    profile: row.profile,
     mode: row.mode,
     updatedAt: row.updated_at,
     revision: row.revision,
@@ -101,7 +104,7 @@ const toView = (db: StudioDatabase, row: RecordingRow): RecordingProgressView =>
   };
 };
 
-const SELECT_RECORDING = `SELECT id, status, status_reason, mode, input_json, updated_at, revision FROM recordings`;
+const SELECT_RECORDING = `SELECT id, status, status_reason, profile, mode, input_json, updated_at, revision FROM recordings`;
 
 export const getRecordingProgress = (
   db: StudioDatabase,

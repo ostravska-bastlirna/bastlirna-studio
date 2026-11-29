@@ -1,11 +1,33 @@
-# Local development override. Publishes RustFS on loopback only so the web app and the
-# worker can run on the host. Never use this file in production.
+# Local development override. Publishes RustFS and tusd on loopback only so the web app
+# and the worker can run on the host. Never use this file in production.
 services:
   rustfs:
     networks:
       dev: {}
     ports:
       - '127.0.0.1:${STUDIO_DEV_RUSTFS_PORT:-19000}:9000'
+
+  upload:
+    # Same flags as production, except that hooks go to the web app on the host.
+    command:
+      - -host=0.0.0.0
+      - -port=8080
+      - -base-path=/files/
+      - -s3-bucket=${S3_BUCKET:?Set S3_BUCKET}
+      - -s3-endpoint=http://bastlirna-studio-rustfs:9000
+      - -s3-max-buffered-parts=4
+      - -max-size=${MAX_UPLOAD_BYTES:-53687091200}
+      - -disable-download
+      - -hooks-http=http://host.docker.internal:${STUDIO_DEV_WEB_PORT:-3200}/api/uploads/hooks
+      - -hooks-enabled-events=pre-create,post-finish,pre-terminate
+      - -hooks-http-retry=3
+      - -show-greeting=false
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    networks:
+      dev: {}
+    ports:
+      - '127.0.0.1:${STUDIO_DEV_TUSD_PORT:-18080}:8080'
 
 networks:
   dev:
