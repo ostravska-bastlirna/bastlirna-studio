@@ -8,3 +8,5 @@ allowBuilds:
   esbuild: false
   # Downloads the prebuilt native SQLite binding (falls back to node-gyp).
   better-sqlite3: true
+  # next-intl ships prebuilt SWC binaries; the install script is not needed.
+  '@swc/core': false

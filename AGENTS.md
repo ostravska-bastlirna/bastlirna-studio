@@ -37,6 +37,9 @@ Internal media postproduction tool for Ostravská Bastlírna meetup recordings. 
 | TypeScript | `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` |
 | Python worker | `pnpm worker:lint`, `pnpm worker:test` |
 | Compose | `pnpm compose:check` validates `docker-compose.yml` and `compose.dev.yaml` |
+| Web | `pnpm --filter @studio/web dev` (port 3200; `apps/web/.env.local` with `DATABASE_PATH`, `ORGANIZER_EMAILS`, `STUDIO_DEV_USER_EMAIL`) |
+| Design preview | `DATABASE_PATH=../../data/demo.sqlite pnpm --filter @studio/web demo:seed`, then `demo:simulate` for live progress (refuses non-demo databases and production) |
+| Migrations | edit `packages/db/migrations/*.sql`, then `pnpm --filter @studio/db generate` (embedded copy for bundlers; a test checks they match) |
 | Worker | `cd workers/media && uv run python -m studio_worker` (settings from `.env`, see `.env.example`) |
 | Local storage | `docker compose -f docker-compose.yml -f compose.dev.yaml up -d --wait rustfs` (needs `.env` from `.env.example`) |
 | Contracts | `pnpm contracts:generate` after changing `packages/contracts/src`; `pnpm contracts:check` fails on stale output |
@@ -49,4 +52,5 @@ Tooling notes:
 - ESLint 10 without `eslint-plugin-import` (not compatible with ESLint 10); only deep relative imports (`../../*`) are restricted.
 - Markdown is excluded from Prettier to keep documentation tables stable.
 - SQLite access: `better-sqlite3` in `packages/db` (owns migrations in `packages/db/migrations`, applied by the web app), Python `sqlite3` in `workers/media/studio_worker/jobs` (checks `MIN_SCHEMA_VERSION`, never migrates). Every queue mutation uses `BEGIN IMMEDIATE`. A new migration bumps `MIN_SCHEMA_VERSION` only when the worker needs it.
+- Web UI: approved style lives in `apps/web/src/app/globals.css` tokens and `components/ui`; reuse them. Step animations only, `prefers-reduced-motion` respected, no background grid (owner decision), meaning never by color alone (text tags like `[ok]`, `[ček]`). Time-dependent text renders only in the browser to avoid hydration mismatches.
 - Python integration tests that call pnpm or Docker are marked `integration` and skip when the tool is missing. RustFS tests start a throwaway container with the image pinned in `docker-compose.yml`.

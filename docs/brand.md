@@ -77,7 +77,7 @@ Minimum text 16 px, labels 12 px `[visual.accessibility.textMinimums]`. No eyebr
 
 | Surface | Rule source | Studio application |
 | --- | --- | --- |
-| Web UI | colors, typography, layout | Tailwind tokens from the table above, `radius: 0`, IBM Plex Mono via `next/font`, no shadows |
+| Web UI | colors, typography, layout | **Approved 2026-11-29 on the processing screen:** Tailwind tokens from the table above, radius 0, IBM Plex Mono (self-hosted), no shadows, terminal frames, circuit-trace progress with step animations. **Deviation by owner decision:** no 48 px background grid in the app. |
 | Editorial AI output | voice, governance | Prompt includes tone and banned terms; validator rejects banned terms and emoji bullets; all outputs are drafts for review |
 | Thumbnails and social graphics | imagery, logo | **Derived:** terminal window frame, dithered speaker frame, lowercase title, amber only for the date |
 | Intro and outro | motion, logo | **Derived:** step-based typing of `> ./bastlirna --mesto=ostrava`, then speaker and title; outro with lockup |

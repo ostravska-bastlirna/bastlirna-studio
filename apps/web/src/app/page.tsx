@@ -1,0 +1,48 @@
+import { getTranslations } from 'next-intl/server';
+import Link from 'next/link';
+
+import { TypedPrompt } from '@/components/ui/typed-prompt';
+import { requireViewer } from '@/lib/auth/viewer';
+import { listRecordings } from '@/lib/data/recordings';
+
+// Minimal list until the dashboard (TASK-015) is designed on the approved style.
+const DashboardPage = async () => {
+  await requireViewer();
+  const t = await getTranslations();
+  const recordings = listRecordings();
+
+  return (
+    <main
+      id="content"
+      className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-8 sm:px-8 sm:py-12"
+    >
+      <TypedPrompt command={t('app.prompt')} />
+      <h1 className="text-4xl leading-[0.95] font-semibold tracking-[-0.06em] lowercase sm:text-6xl">
+        {t('dashboard.title')}
+      </h1>
+      {recordings.length === 0 ? (
+        <p className="text-sm text-muted">{t('dashboard.empty')}</p>
+      ) : (
+        <ul className="flex flex-col border-t border-line">
+          {recordings.map((recording) => (
+            <li key={recording.id} className="border-b border-line">
+              <Link
+                href={`/recordings/${recording.id}`}
+                className="flex flex-wrap items-baseline justify-between gap-2 py-4 hover:text-azure"
+              >
+                <span className="text-lg lowercase">{recording.talkTitle}</span>
+                <span
+                  className={`text-xs ${recording.status === 'AWAITING_REVIEW' || recording.status === 'FAILED' ? 'text-amber' : 'text-muted'}`}
+                >
+                  [{t(`status.${recording.status}`)}]
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  );
+};
+
+export default DashboardPage;

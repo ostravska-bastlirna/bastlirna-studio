@@ -1,0 +1,86 @@
+{
+  "app": {
+    "name": "bastlírna_studio",
+    "prompt": "./studio --stav",
+    "skipToContent": "Přeskočit na obsah"
+  },
+  "dashboard": {
+    "title": "zpracování nahrávek",
+    "empty": "Zatím tu nic není. Až nahraješ první přednášku, uvidíš tady její zpracování.",
+    "open": "Otevřít"
+  },
+  "status": {
+    "DRAFT": "rozpracováno",
+    "UPLOADING": "nahrávání",
+    "QUEUED": "ve frontě",
+    "PROCESSING": "zpracovává se",
+    "AWAITING_REVIEW": "čeká na tebe",
+    "RENDERING": "renderuje se",
+    "COMPLETED": "hotovo",
+    "FAILED": "selhalo",
+    "CANCELLED": "zrušeno"
+  },
+  "stage": {
+    "ingest": "příjem souborů",
+    "join": "spojení částí",
+    "probe": "kontrola souborů",
+    "proxy": "náhledová videa",
+    "audio": "čištění zvuku",
+    "sync": "synchronizace",
+    "transcript": "přepis",
+    "ai_editorial": "návrhy AI",
+    "edit_plan": "plán střihu",
+    "highlights": "pasáže na reels",
+    "previews": "náhledy reels",
+    "review": "tvoje kontrola",
+    "layout": "rozvržení",
+    "brand": "grafika",
+    "render": "finální video",
+    "reels": "reels",
+    "check": "kontrola kvality",
+    "metadata": "titulky a kapitoly",
+    "persist": "uložení"
+  },
+  "stageStatus": {
+    "pending": "čeká",
+    "running": "běží",
+    "succeeded": "hotovo",
+    "failed": "chyba",
+    "cancelled": "zrušeno",
+    "invalidated": "znovu"
+  },
+  "stageTag": {
+    "pending": "[ ]",
+    "running": "[>>]",
+    "succeeded": "[ok]",
+    "failed": "[chyba]",
+    "cancelled": "[x]",
+    "invalidated": "[znovu]",
+    "waiting": "[ček]"
+  },
+  "processing": {
+    "pipeline": "průběh",
+    "current": "právě běží",
+    "nothingRunning": "Teď nic neběží.",
+    "attempt": "pokus {attempt} z {max}",
+    "unmeasured": "průběh nejde změřit, běží",
+    "units": {
+      "seconds": "{completed} / {total} s",
+      "frames": "{completed} / {total} snímků",
+      "items": "{completed} / {total}",
+      "bytes": "{completed} / {total} B"
+    },
+    "log": "log.txt",
+    "logEmpty": "Zatím bez záznamů.",
+    "live": "[ok] spojení živé",
+    "connecting": "připojuji…",
+    "reconnecting": "spojení přerušeno, připojuji znovu…",
+    "waitingForYou": "Zpracování čeká na tvou kontrolu.",
+    "failedHint": "Krok {stage} selhal ({code}). Zkus ho spustit znovu, nebo se podívej do logu.",
+    "back": "Zpět na přehled",
+    "steps": "{done} z {total} kroků"
+  },
+  "errors": {
+    "notFound": "Tahle nahrávka neexistuje nebo byla smazána."
+  }
+}

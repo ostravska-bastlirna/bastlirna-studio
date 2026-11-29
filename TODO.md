@@ -340,10 +340,10 @@ RUN_OLLAMA_TESTS=1 AI_PROVIDER=ollama OLLAMA_BASE_URL=... uv run pytest tests/ai
 
 ### TASK-012: Web app shell with Cloudflare Access authentication and authorization
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Security considerations](PLAN.md#security-considerations)
 - **Depends on:** TASK-002
-- **Files:** `apps/web/`
+- **Files:** `apps/web/`, `packages/db/src/progress.ts`, `packages/db/src/migrations.generated.ts`
 
 Next.js 16, next-intl (`cs`), T3 Env, Tailwind 4 with brand tokens from docs/brand.md, shadcn, `proxy.ts` verifying `Cf-Access-Jwt-Assertion` (jose, team JWKS, `aud`) and the organizer allowlist on all routes.
 
@@ -351,7 +351,7 @@ Next.js 16, next-intl (`cs`), T3 Env, Tailwind 4 with brand tokens from docs/bra
 
 - [ ] Sentry follows the complete agents-md Next.js boilerplate (client, Node.js, Edge, `onRequestError`, sanitizer, `sentryLogger`, `apiErrorResponse`, source maps) with Sentry Logs enabled; no replay or tracing (TASK-022).
 
-- [ ] Requests without a valid Access JWT, with a wrong `aud`, or from a non-allowlisted email get 401/403 (test).
+- [x] Requests without a valid Access JWT, with a wrong `aud`, or from a non-allowlisted email get 401/403 (test).
 
 **Verification:**
 
@@ -366,6 +366,7 @@ pnpm --filter web test && pnpm --filter web build
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Unblocked: Q3 resolved as Cloudflare Zero Trust Access; next-auth replaced by Access JWT verification.
 - 2026-11-28: Added the Sentry boilerplate criterion (TASK-022).
+- 2026-11-29: Started. Next.js 16.4.6 app with brand tokens (Tailwind 4), self-hosted IBM Plex Mono, next-intl (cs), T3 Env, Cloudflare Access JWT verification in proxy.ts and in every page/route (dev bypass refused in production), migrations embedded for bundling. Processing screen approved by the owner as the visual direction, without the background grid. Open: Sentry boilerplate criterion, remaining screens.
 
 ### TASK-013: Recording creation and resumable upload via tusd
 
@@ -392,7 +393,7 @@ pnpm --filter web test:e2e -- upload
 
 ### TASK-014: Processing view with SSE, logs, retry and cancel
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
 - **Depends on:** TASK-006, TASK-012
 - **Files:** `apps/web/`
@@ -412,6 +413,7 @@ pnpm --filter web test:e2e -- processing
 **History:**
 
 - 2026-11-28: Created from PLAN.md.
+- 2026-11-29: Processing view with SSE (Last-Event-ID resume, bounded stream lifetime, keepalive), circuit-trace pipeline, block progress bars only for measured progress, scanning bar otherwise, live log. Retry and cancel actions and an E2E reconnect test are still missing.
 
 ### TASK-015: Review, detail, archive, dashboard and settings screens
 

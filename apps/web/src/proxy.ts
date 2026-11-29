@@ -1,0 +1,21 @@
+import { type NextRequest, NextResponse } from 'next/server';
+
+import { ACCESS_HEADER, AccessDeniedError, verifyAccess } from '@/lib/auth/access';
+
+// First gate for every request. Pages and route handlers verify again (requireViewer).
+export const proxy = async (request: NextRequest) => {
+  try {
+    await verifyAccess(request.headers.get(ACCESS_HEADER));
+
+    return NextResponse.next();
+  } catch (error) {
+    const status =
+      error instanceof AccessDeniedError && error.reason === 'not_organizer' ? 403 : 401;
+
+    return new NextResponse(status === 403 ? 'Forbidden' : 'Unauthorized', { status });
+  }
+};
+
+export const config = {
+  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+};
