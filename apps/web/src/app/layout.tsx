@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations } from 'next-intl/server';
 
+import { SiteHeader } from '@/components/navigation/site-header';
 import { LOCALE } from '@/i18n/request';
 
 export const generateMetadata = async (): Promise<Metadata> => {
@@ -31,7 +32,10 @@ const RootLayout = async ({ children }: RootLayoutProps) => {
         >
           {t('skipToContent')}
         </a>
-        <NextIntlClientProvider messages={await getMessages()}>{children}</NextIntlClientProvider>
+        <NextIntlClientProvider messages={await getMessages()}>
+          <SiteHeader />
+          {children}
+        </NextIntlClientProvider>
       </body>
     </html>
   );

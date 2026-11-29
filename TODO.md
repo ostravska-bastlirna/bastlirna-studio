@@ -464,6 +464,8 @@ grep -rniE 'shadow|gradient|rounded-(sm|md|lg|xl|full)' apps/web/src branding ||
 
 **Notes:**
 
+- Blocks real recordings: `buildStagePlan` schedules `layout` and `brand` for `lecture_video`, but neither stage is registered, so such a recording fails there with `stage_not_implemented`. Layout selection already happens inside `render`; decide whether `layout` stays a separate stage.
+
 **History:**
 
 - 2026-11-28: Created from PLAN.md, blocked on Q2 and Q6.
