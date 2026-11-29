@@ -1,7 +1,9 @@
 import { RECORDING_STATUSES, STAGE_STATUSES } from '@studio/contracts';
 
 import { openDatabase } from '../connection';
-import { loadMigrations, migrate, schemaVersion } from '../migrate';
+import { migrate, schemaVersion } from '../migrate';
+import { loadMigrations } from '../migration-files';
+import { MIGRATIONS } from '../migrations.generated';
 import { createTestDatabase } from './helpers';
 
 describe('migrations', () => {
@@ -74,5 +76,11 @@ describe('migrations', () => {
         .run(id(2), id(1)),
     ).toThrow(/CHECK/);
     dispose();
+  });
+});
+
+describe('embedded migrations', () => {
+  it('match the SQL files (run `pnpm --filter @studio/db generate` after editing them)', () => {
+    expect(MIGRATIONS.map((m) => ({ ...m }))).toEqual(loadMigrations());
   });
 });

@@ -1,0 +1,40 @@
+{
+  "name": "@studio/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3200",
+    "build": "next build",
+    "start": "next start --port 3200",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "jest",
+    "demo:seed": "tsx scripts/demo.ts seed",
+    "demo:simulate": "tsx scripts/demo.ts simulate",
+    "test:e2e": "jest -c jest.e2e.config.cjs"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "5.3.0",
+    "@studio/contracts": "workspace:*",
+    "@studio/db": "workspace:*",
+    "@t3-oss/env-nextjs": "0.13.11",
+    "aws4fetch": "1.0.20",
+    "jose": "6.2.17",
+    "lucide-react": "1.73.0",
+    "next": "16.4.6",
+    "next-intl": "4.15.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1",
+    "tus-js-client": "4.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/jest": "30.0.0",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "jest": "30.5.2",
+    "tailwindcss": "4.3.5",
+    "ts-jest": "29.4.15"
+  }
+}

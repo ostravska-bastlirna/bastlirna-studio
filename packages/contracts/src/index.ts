@@ -1,4 +1,5 @@
 export * from './artifact';
+export * from './chapters';
 export * from './edit-decision';
 export * from './highlight';
 export * from './primitives';
@@ -9,3 +10,5 @@ export * from './stage';
 export * from './time-range';
 export * from './transcript';
 export * from './state-machine';
+export * from './youtube';
+export * from './upload';

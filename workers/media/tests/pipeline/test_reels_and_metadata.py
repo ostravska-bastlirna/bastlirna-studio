@@ -1,0 +1,244 @@
+"""Stages highlights, previews, reels, check and metadata (TASK-010)."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from pathlib import Path
+from typing import Any
+
+import pytest
+from PIL import ImageFont
+
+from studio_worker.contracts.state_machine import STAGE_NAMES
+from studio_worker.pipeline.captions import build_captions
+from studio_worker.pipeline.editorial import validate_highlights
+from studio_worker.pipeline.metadata import build_cues, youtube_issues
+from studio_worker.pipeline.registry import build_stages
+from studio_worker.pipeline.services import StageServices
+from studio_worker.pipeline.timeline import Segment
+from studio_worker.runtime.settings import WorkerSettings
+from studio_worker.runtime.stages import StageError
+from studio_worker.runtime.worker import Worker
+from studio_worker.storage.objects import sha256_file
+from studio_worker.storage.store import LocalObjectStore
+from tests.jobs.conftest import new_id
+from tests.media_fixtures import MediaFixtures
+from tests.pipeline.test_pipeline import PLANS, ROOMY, _create, _errors, _manifest, fake_transcriber
+
+FULL_PLAN = [
+    *PLANS["camera_mic_screen"], "highlights", "previews", "render", "reels", "check", "metadata",
+    "persist",
+]  # fmt: skip
+
+
+def _highlight(
+    id_: str, first: str, last: str, start: float, end: float, *, selected: bool
+) -> dict[str, Any]:
+    return {
+        "id": id_, "slug": f"pasaz-{id_.lower()}", "startSentenceId": first, "endSentenceId": last,
+        "start": start, "end": end, "hook": "Meteostanice", "title": "Meteostanice",
+        "caption": "Stavíme meteostanici.", "keywords": ["ESP32"], "selected": selected,
+    }  # fmt: skip
+
+
+@pytest.fixture
+def fallback_font(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("STUDIO_ALLOW_FALLBACK_FONT", "1")
+
+
+def test_reels_previews_check_metadata_and_persist(
+    media: MediaFixtures,
+    conn: sqlite3.Connection,
+    db_path: Path,
+    tmp_path: Path,
+    fallback_font: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Keep the workspace of the completed recording so its manifests can be inspected.
+    monkeypatch.setattr(
+        "studio_worker.runtime.worker.remove_recording_workspace", lambda *_args: None
+    )
+    store = tmp_path / "store"
+    inputs = {
+        "original_camera": [media.camera],
+        "original_microphone": [media.microphone],
+        "original_screen": [media.screen],
+    }
+    recording = _create(conn, store, "camera_mic_screen", inputs, plan=FULL_PLAN)
+    work = tmp_path / "workspace" / recording / "work"
+    work.mkdir(parents=True)
+    (work / "highlights.json").write_text(json.dumps({"version": 1, "highlights": [
+        _highlight("H01", "S0002", "S0003", 3.2, 7.8, selected=True),
+        _highlight("H02", "S0001", "S0002", 0.5, 5.1, selected=False),
+    ]}))  # fmt: skip
+    (work / "chapters.json").write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "chapters": [{"start": 0, "title": "Úvod"}, {"start": 5, "title": "Stavba"}],
+            }
+        )
+    )
+    settings = WorkerSettings(
+        worker_id="t", database_path=db_path, workspace_dir=tmp_path / "workspace",
+        heartbeat_seconds=0.5, lease_seconds=60, poll_seconds=5, reel_min_seconds=3, reel_max_seconds=15,
+    )  # fmt: skip
+    services = StageServices(store=LocalObjectStore(store), transcriber=fake_transcriber)
+    worker = Worker(settings, stages=build_stages(services), probes=ROOMY)
+    for _ in range(30):
+        if not worker.run_once(conn, threading.Event()):
+            break
+
+    assert _errors(conn, recording) == []
+    assert (
+        conn.execute("SELECT status FROM recordings WHERE id = ?", (recording,)).fetchone()[0]
+        == "COMPLETED"
+    )
+    workspace = tmp_path / "workspace"
+    reels = _manifest(workspace, recording, "reels.json")["reels"]
+    assert [r["id"] for r in reels] == ["H01"]
+    reel = reels[0]
+    assert (reel["width"], reel["height"]) == (1080, 1920)
+    assert reel["layout"] == "screen_camera"
+    assert reel["captions"] >= 1
+    assert reel["max_caption_lines"] <= 2
+    assert (workspace / recording / reel["path"]).exists()
+
+    previews = _manifest(workspace, recording, "previews.json")["previews"]
+    assert [p["id"] for p in previews] == ["H01", "H02"]
+    assert all((p["width"], p["height"]) == (540, 960) for p in previews)
+
+    report = _manifest(workspace, recording, "check.json")
+    assert report["reels"] == [{"id": "H01", "problems": []}]
+    assert report["render"]["duration"] == pytest.approx(20.0, abs=0.1)
+
+    meta = _manifest(workspace, recording, "metadata.json")
+    assert meta["timeline"] == "video"
+    assert [c["video_start"] for c in meta["chapters"]] == [0.0, 5.0]
+    assert any("at least 3 chapters" in issue for issue in meta["youtube_issues"])
+    output = workspace / recording / "output"
+    srt = (output / "subtitles" / "lecture.cs.srt").read_text()
+    assert "00:00:03,200 --> 00:00:05,100" in srt
+    assert "meteostanici" in srt
+    assert (output / "subtitles" / "lecture.cs.vtt").read_text().startswith("WEBVTT")
+    assert (output / "metadata" / "chapters.txt").read_text() == "0:00 Úvod\n0:05 Stavba\n"
+
+    rows = conn.execute(
+        "SELECT kind, object_key, sha256 FROM artifacts WHERE recording_id = ? AND kind NOT LIKE 'original_%'",
+        (recording,),
+    ).fetchall()
+    keys = {row[1].split("/", 2)[2]: row[0] for row in rows}
+    assert keys["outputs/lecture/lecture.mp4"] == "lecture_video"
+    assert keys["outputs/reels/h01-pasaz-h01.mp4"] == "reel"
+    assert keys["previews/reels/h02-pasaz-h02.mp4"] == "preview"
+    assert keys["outputs/subtitles/lecture.cs.srt"] == "subtitles_srt"
+    assert keys["outputs/transcript/transcript.json"] == "transcript"
+    assert keys["outputs/metadata/chapters.txt"] == "metadata"
+    for _kind, key, sha in rows:
+        stored = store / key
+        assert stored.exists()
+        assert sha256_file(stored) == sha
+
+
+# --- units ------------------------------------------------------------------------------
+
+TRANSCRIPT: dict[str, Any] = {
+    "segments": [],
+    "sentences": [
+        {"id": "S0001", "start": 0.5, "end": 1.6, "text": "a", "firstWord": 0, "lastWord": 1},
+        {"id": "S0002", "start": 3.2, "end": 40.0, "text": "b", "firstWord": 2, "lastWord": 4},
+        {"id": "S0003", "start": 41.0, "end": 70.0, "text": "c", "firstWord": 5, "lastWord": 6},
+    ],
+}
+
+
+def test_highlights_must_match_their_sentences() -> None:
+    def check(item: dict[str, Any]) -> list[dict[str, Any]]:
+        return validate_highlights(
+            {"version": 1, "highlights": [item]}, TRANSCRIPT, min_seconds=30, max_seconds=60
+        )
+
+    snapped = check(_highlight("H01", "S0002", "S0002", 3.4, 39.8, selected=True))
+    assert (snapped[0]["start"], snapped[0]["end"]) == (3.2, 40.0)
+    with pytest.raises(StageError, match="do not match"):
+        check(_highlight("H01", "S0002", "S0002", 10.0, 40.0, selected=True))
+    with pytest.raises(StageError, match="unknown sentences"):
+        check(_highlight("H01", "S0009", "S0002", 3.2, 40.0, selected=True))
+    with pytest.raises(StageError, match="ends before"):
+        check(_highlight("H01", "S0003", "S0002", 41.0, 40.0, selected=True))
+    with pytest.raises(StageError, match="lasts"):
+        check(_highlight("H01", "S0002", "S0003", 3.2, 70.0, selected=True))
+
+
+def test_captions_keep_clitics_with_the_next_word_and_use_two_lines() -> None:
+    font = ImageFont.load_default(40)
+    words = [
+        {"text": t, "start": i * 0.3, "end": i * 0.3 + 0.25}
+        for i, t in enumerate(
+            [
+                "Dnes",
+                "si",
+                "postavíme",
+                "stanici",
+                "s",
+                "deskou",
+                "ESP32",
+                "a",
+                "pak",
+                "v",
+                "ní",
+                "změříme",
+                "teplotu",
+            ]
+        )
+    ]
+
+    captions = build_captions(words, offset=0.0, font=font, max_width=420, keywords=["ESP32"])
+
+    assert all(len(c.lines) <= 2 for c in captions)
+    for caption in captions:
+        for line in caption.lines:
+            assert line[-1][0] not in {"s", "a", "v"}, "a one-letter word ended a line"
+    flat = [token for c in captions for line in c.lines for token in line]
+    assert ("ESP32", True) in flat
+    assert all(c.end > c.start for c in captions)
+
+
+def test_youtube_chapter_rules() -> None:
+    good = [
+        {"title": "A", "video_start": 0.0},
+        {"title": "B", "video_start": 60.0},
+        {"title": "C", "video_start": 120.0},
+    ]
+    assert youtube_issues(good, 300.0) == []
+    late = [{"title": "A", "video_start": 5.0}, *good[1:]]
+    assert "the first chapter must start at 0:00" in youtube_issues(late, 300.0)
+    short = [*good, {"title": "D", "video_start": 295.0}]
+    assert any("shorter than" in issue for issue in youtube_issues(short, 300.0))
+
+
+def test_subtitle_cues_follow_the_cut_video() -> None:
+    transcript = {
+        "segments": [{"words": [
+            {"text": "Ahoj.", "start": 1.0, "end": 1.5},
+            {"text": "Pryč.", "start": 3.0, "end": 3.5},
+            {"text": "Dále.", "start": 6.0, "end": 6.5},
+        ]}],
+        "sentences": [
+            {"id": "S0001", "firstWord": 0, "lastWord": 0},
+            {"id": "S0002", "firstWord": 1, "lastWord": 1},
+            {"id": "S0003", "firstWord": 2, "lastWord": 2},
+        ],
+    }  # fmt: skip
+    segments = [Segment(0.0, 2.0, 2.0), Segment(5.0, 10.0, 4.0)]  # 2 s intro, cut 2..5
+
+    cues = build_cues(transcript, segments)
+
+    assert cues == [(3.0, 3.5, "Ahoj."), (5.0, 5.5, "Dále.")]
+
+
+def test_stage_ids_exist_in_the_state_machine() -> None:
+    assert set(FULL_PLAN) <= set(STAGE_NAMES)
+    assert new_id() != new_id()

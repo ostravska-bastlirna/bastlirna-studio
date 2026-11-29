@@ -31,7 +31,7 @@ Ostravská Bastlírna records meetup talks (camera, external microphone, optiona
 - R11: Admission control and retention protect host CPU, RAM and disk; resource ceilings cannot be raised from app settings.
 - R12: Compose deployment with pinned images, health checks, limits, log rotation, non-root services, internal network isolation, only the web service (and Prometheus, D6) on the shared proxy network.
 - R13: CI on a self-hosted runner: frozen installs, lint, typecheck, Jest, pytest, integration tests, build, image build, `docker compose config`, dependency audit.
-- R14: Internal-only health and metrics endpoints without high-cardinality labels or sensitive content.
+- R14: Internal-only health and metrics endpoints without high-cardinality labels or sensitive content; every component sends structured logs and errors to Sentry without personal data or content.
 - R15: Documentation: README, AGENTS, PLAN, TODO, DEPLOY, `.env.example`, ADRs, upstream modifications and licenses.
 
 ## Non-goals
@@ -110,7 +110,7 @@ Optional artifact: FCPXML from 06 if it remains useful.
 | --- | --- | --- | --- |
 | D1 Upstream reuse | Vendor + patch; git submodule; reimplement | Own Python implementation, agent-cut as inspiration only; Rust `pk` dropped | Owner decision 2026-11-28 (Q1); SQLite + web UI replace `pk` |
 | D2 Job queue | Temporal, Redis/BullMQ, SQLite | SQLite state machine, `BEGIN IMMEDIATE` claims, leases | Brief requirement; single host, single worker |
-| D3 Uploads | Uppy XHR to Next.js; Uppy + tusd (S3 store); presigned multipart | Uppy + **tusd** with S3 store to RustFS, pre-create/post-finish hooks to web | Resumable, streams to object storage, no Node buffering, RustFS stays private |
+| D3 Uploads | Uppy XHR to Next.js; Uppy + tusd (S3 store); presigned multipart | **tus-js-client** (Uppy's tus engine, own branded UI) + **tusd** with S3 store to RustFS, pre-create/post-finish/pre-terminate hooks to web | Resumable, streams to object storage, no Node buffering, RustFS stays private |
 | D4 Transcription | whisper.cpp, faster-whisper, OpenAI API | faster-whisper (CPU int8 default) | Brief; word timestamps; CTranslate2 respects thread limits |
 | D5 Final render | Remotion for everything; FFmpeg concat/filtergraph | FFmpeg filtergraph from approved cut list; Remotion only for intro/outro/cards | Deterministic, streaming, bounded memory |
 | D6 Metrics | Add Prometheus; Grafana SQLite plugin; push to existing Postgres | Dedicated `bastlirna-studio-prometheus` (pinned, 15-day and size-capped retention) scraping Studio only; the existing Grafana gets it as a datasource | Owner decision (Q7); no new Grafana. Adding the datasource changes another stack's Grafana and needs approval at that time |
@@ -119,6 +119,7 @@ Optional artifact: FCPXML from 06 if it remains useful.
 | D10 Authentication | next-auth with an IdP; Cloudflare Access only; both | Cloudflare Zero Trust Access in front; app verifies `Cf-Access-Jwt-Assertion` (team JWKS, `aud`) in `proxy.ts` and server code, plus an organizer email allowlist | Owner decision (Q3); local override of the central next-auth rule because Access already is the identity layer |
 | D11 Deployment | Komodo; GitHub Actions + deploy script | GitHub Actions on the self-hosted runner + GHCR + deploy script, as in the maintainer's other repositories | Owner decision (Q4): no Komodo |
 | D12 Compute placement | GPU Whisper/NVENC; CPU | CPU by default (libx264, faster-whisper int8). The small shared GPU stays with Ollama | GPU path deferred |
+| D13 Error reporting and logs | Logs only; self-built log shipping; Sentry | Sentry (errors and structured logs) for every component, plus JSON logs on stdout; agents-md privacy baseline | Owner request 2026-11-28; Prometheus stays for metrics (D6) |
 | D9 Contracts | Zod-first; JSON Schema-first | Zod 4 in `packages/contracts` is the source of truth; `z.toJSONSchema` exports Draft 2020-12 schemas, datamodel-code-generator produces Pydantic v2 models; both committed and drift-checked | One generator instead of two; Zod is the central validation library. Cross-field rules (`end > start`, unique lists) are not expressible in JSON Schema and are re-checked in the Python validators (superseded JSON Schema-first on 2026-11-28) |
 
 ## Host and resource budget
@@ -138,7 +139,7 @@ Because headroom is small, the worker starts AI requests only after transcriptio
 
 ## Dependencies
 
-New: Next.js 16, `jose` (Cloudflare Access JWT verification), next-intl, T3 Env, Tailwind 4, shadcn/Radix, Uppy, `better-sqlite3` (TASK-004: `node:sqlite` is still experimental in Node.js 24), tusd, RustFS (pinned tag), Prometheus (pinned tag), `prom-client`, Python 3.12, faster-whisper, OpenCV headless + YuNet (license to verify), NumPy/SciPy, Pydantic, `prometheus-client`, boto3, FFmpeg (Debian, with libass), Remotion 4 (free license confirmed by owner, Q2), Chrome Headless Shell. Existing: Ollama (`qwen3.5:4b` present), GHCR, self-hosted runner, Cloudflare Tunnel on the shared network, the existing Grafana.
+New: Next.js 16, `jose` (Cloudflare Access JWT verification), next-intl, T3 Env, Tailwind 4, shadcn/Radix, Uppy, `better-sqlite3` (TASK-004: `node:sqlite` is still experimental in Node.js 24), tusd, RustFS (pinned tag), Prometheus (pinned tag), `prom-client`, Python 3.12, faster-whisper, OpenCV headless + YuNet (license to verify), NumPy/SciPy, Pydantic, `prometheus-client`, boto3, `sentry-sdk` (2.75.0) and `@sentry/nextjs`, FFmpeg (Debian, with libass), Remotion 4 (free license confirmed by owner, Q2), Chrome Headless Shell. Existing: Ollama (`qwen3.5:4b` present), GHCR, self-hosted runner, Cloudflare Tunnel on the shared network, the existing Grafana.
 
 Environment variables (all server-side): `DATABASE_PATH`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `TUSD_HOOK_SECRET`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `ORGANIZER_EMAILS`, `METRICS_TOKEN`, `AI_PROVIDER`, `AI_MODEL`, `OLLAMA_BASE_URL`, resource ceilings (`WORKER_MAX_CONCURRENCY`, `FFMPEG_THREADS`, `WHISPER_THREADS`, `REMOTION_CONCURRENCY`, `MIN_FREE_DISK_GB`, `WORKSPACE_MAX_GB`, `MAX_UPLOAD_BYTES`, `MAX_RECORDING_SECONDS`, `STORAGE_HIGH_WATER_PERCENT`).
 
@@ -146,7 +147,7 @@ Environment variables (all server-side): `DATABASE_PATH`, `S3_ENDPOINT`, `S3_BUC
 
 - Cloudflare Zero Trust Access protects the hostname. The app still verifies the `Cf-Access-Jwt-Assertion` signature, issuer and `aud` on every request (a request reaching the container from the shared network without a valid token is rejected) and checks the email against `ORGANIZER_EMAILS`. CSRF: origin check on mutating routes.
 - Prometheus has no authentication: on the shared network it is reachable by other containers. It holds only low-cardinality operational metrics; `/api/metrics` on web requires `METRICS_TOKEN`.
-- tusd reachable only through the web app (`/files/*`), each upload authorized by the pre-create hook against a recording owned by the session; hook calls signed with `TUSD_HOOK_SECRET`.
+- tusd reachable only through the web app (`/files/*`, a streaming route handler outside `proxy.ts`, which would buffer bodies). The route verifies Access and adds a viewer assertion signed with `TUSD_HOOK_SECRET`; tusd forwards it to its hooks, which accept nothing without a valid, fresh signature. Any organizer may upload to any open recording (organizers share all recordings). Storage keys come from recording and upload IDs, never from file names.
 - RustFS: dedicated credentials, private bucket, no anonymous policy, no host ports, not on the shared network.
 - Playback/download through authenticated range-proxy routes; no public presigned URLs to internal hosts.
 - Worker: argument-array subprocesses, timeouts, process-group kill, bounded output capture, sanitized file names, path containment checks for the workspace.
@@ -185,6 +186,6 @@ Greenfield. SQLite schema migrations are versioned and applied by the web contai
 | ID | Question | Blocks | Owner |
 | --- | --- | --- | --- |
 | Q10 | Free space on the Docker host filesystem (private notes). | TASK-006 production thresholds | Maintainer |
-| Q11 | Approve the derived video branding (intro, outro, lower thirds, reel subtitles) on one sample; the manual has no video rules ([docs/brand.md](docs/brand.md#missing-from-the-manual)). | TASK-016 | Maintainer |
+| Q11 | Approve the remaining derived video branding (intro, outro, lower thirds, lecture camera+screen layout) on one sample; the manual has no video rules ([docs/brand.md](docs/brand.md#missing-from-the-manual)). Reel layout and subtitles approved 2026-11-28. | TASK-016 | Maintainer |
 
 Resolved on 2026-11-28 by the owner: Q1 agent-cut as inspiration only, own Python, no Rust (D1). Q2 Remotion free license applies. Q3 Cloudflare Zero Trust Access (D10). Q4 no Komodo (D11). Q5 owner registers the runner; the repo is prepared like other repos (D8). Q7 add Prometheus (D6). Q8 host facts recorded in private notes. Q9 shared network name confirmed (D7). Q6 Bastlírna brand manual v9 read through the Zemiro MCP server with a new key; rules in [docs/brand.md](docs/brand.md).

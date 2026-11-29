@@ -1,0 +1,119 @@
+@import 'tailwindcss';
+
+/*
+ * Bastlírna Ostrava brand tokens (docs/brand.md, Zemiro brand manual v9).
+ * Dark only: the manual defines no light theme. No shadows, gradients or radii.
+ */
+@theme {
+  --color-ground: #05080c; /* background */
+  --color-surface: #0b1219; /* windows, chips */
+  --color-line: #1c5a72; /* 1px lines, frames, inactive traces; never text */
+  --color-azure: #2fd6ff; /* primary: prompt, links, active traces */
+  --color-azure-bright: #6fe4ff; /* hover, signal pulse */
+  --color-amber: #f3b21b; /* only what needs attention */
+  --color-ink: #f0f1ed; /* text */
+  --color-muted: #a9b3bf; /* labels, status lines */
+
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  --animate-blink: blink 1s steps(1, end) infinite;
+  --animate-led: led 1.2s steps(1, end) infinite;
+  --animate-scan: scan 1.6s steps(16, end) infinite;
+  --animate-type: type 1.4s steps(var(--chars, 24), end) both;
+  --animate-reveal: reveal 0.2s steps(2, end) both;
+}
+
+@keyframes blink {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  50.01%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes led {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  60.01%,
+  100% {
+    opacity: 0.25;
+  }
+}
+
+/* A block that jumps across an indeterminate bar. */
+@keyframes scan {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(1600%);
+  }
+}
+
+@keyframes type {
+  from {
+    width: 0;
+  }
+  to {
+    width: calc(var(--chars, 24) * 1ch);
+  }
+}
+
+/* The signal jumps down the trace to the running stage, then starts again. */
+@keyframes trace-signal {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(var(--trace-distance, 0));
+  }
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-mono);
+    /* No background grid: owner decision 2026-11-29 (docs/brand.md). */
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-azure);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-azure);
+    color: var(--color-ground);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -10,7 +10,7 @@ Repository contains only planning documents. Target: the MVP in PLAN.md. Pipelin
 | ID | Decision | Blocks |
 | --- | --- | --- |
 | Q10 | Free space on the Docker host filesystem (private notes) | TASK-006 production thresholds |
-| Q11 | Approval of derived video branding on one sample | TASK-016 |
+| Q11 | Approval of the remaining derived video branding (intro, outro, lower thirds, lecture layout); reels approved | TASK-016 |
 
 ## Tasks
 
@@ -129,23 +129,23 @@ pnpm --filter @studio/db test && pnpm --filter @studio/contracts test && (cd wor
 
 ### TASK-005: Dedicated RustFS and storage layer
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § Security considerations](PLAN.md#security-considerations)
 - **Depends on:** TASK-002
-- **Files:** `docker-compose.yml`, `infra/docker/rustfs-init/`, `workers/media/storage/`, `apps/web/src/lib/integrations/storage/`
+- **Files:** `docker-compose.yml`, `compose.dev.yaml`, `.env.example`, `packages/contracts/src/artifact.ts`, `workers/media/studio_worker/storage/`, `workers/media/tests/storage/`
 
-Pinned RustFS image as `bastlirna-studio-rustfs` on the internal network only, idempotent bucket init, private policy, ID-based object keys, streaming upload/download with checksums.
+Pinned RustFS image (tag + digest) as alias `bastlirna-studio-rustfs` on the internal network only, idempotent bucket init (`python -m studio_worker.storage.init`), private bucket, ID-based object keys shared with TypeScript (`objectKeyFor`), streaming upload/download with SHA-256 verification. The web-side storage client is added with uploads (TASK-013).
 
 **Acceptance criteria:**
 
-- [ ] No host ports; not attached to the shared proxy network (`docker compose config`).
-- [ ] Anonymous access is denied (test).
-- [ ] Keys are only `recordings/{id}/…`; path traversal in names is impossible.
+- [x] No host ports; not attached to the shared proxy network (`docker compose config`).
+- [x] Anonymous access is denied (test).
+- [x] Keys are only `recordings/{id}/…`; path traversal in names is impossible.
 
 **Verification:**
 
 ```bash
-docker compose config --quiet && (cd workers/media && uv run pytest tests/storage)
+pnpm compose:check && (cd workers/media && uv run pytest tests/storage)
 ```
 
 **Notes:**
@@ -153,21 +153,24 @@ docker compose config --quiet && (cd workers/media && uv run pytest tests/storag
 **History:**
 
 - 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Started. Pinned rustfs/rustfs 1.0.5 (2026-11-10; 1.0.6 and 1.0.7 are younger than two weeks).
+- 2026-11-28: First integration run failed: root-owned tmpfs prevented the non-root RustFS user from writing /data. Test tmpfs mounts now use uid/gid 10001; named volumes inherit that ownership from the image.
+- 2026-11-28: Completed. pytest 70/70 including 7 tests against a hardened RustFS container (round trip, multipart, checksum mismatch, anonymous and wrong-credential denial, public policy removal). Compose smoke test: healthy, read-only, cap_drop ALL, 1 GiB, 0.75 CPU, 256 PIDs, log rotation, port only on 127.0.0.1 in the dev override, internal network, console not listening.
 
 ### TASK-006: Worker runtime with resource bounds, admission and recovery
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
 - **Depends on:** TASK-004, TASK-005
-- **Files:** `workers/media/`
+- **Files:** `workers/media/studio_worker/runtime/`, `workers/media/studio_worker/__main__.py`, `workers/media/studio_worker/jobs/queue.py`, `workers/media/tests/runtime/`, `.env.example`
 
-Single-concurrency loop, heartbeats, graceful SIGTERM, per-stage timeouts, process-group kill, bounded log capture, `nice`/`ionice`, thread env limits, disk/memory admission checks, workspace quota and cleanup. Stages are pluggable; a fake stage set is used until TASK-008.
+Single-concurrency loop, heartbeats, graceful SIGTERM, per-stage timeouts, process-group kill, bounded log capture, `nice`/`ionice`, thread env limits, disk/memory admission checks, workspace quota and cleanup. Stages are pluggable; the production registry is empty until TASK-008, so unimplemented stages fail with `stage_not_implemented` instead of succeeding. Tests use fake stages.
 
 **Acceptance criteria:**
 
-- [ ] Cancel kills the whole process tree (test).
-- [ ] Below `MIN_FREE_DISK_GB` jobs stay queued (test).
-- [ ] Restart mid-stage resumes from that stage (test).
+- [x] Cancel kills the whole process tree (test).
+- [x] Below `MIN_FREE_DISK_GB` jobs stay queued (test).
+- [x] Restart mid-stage resumes from that stage (test).
 
 **Verification:**
 
@@ -180,24 +183,27 @@ cd workers/media && uv run pytest tests/runtime
 **History:**
 
 - 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Started.
+- 2026-11-28: Completed. Process groups with SIGTERM/SIGKILL escalation, allowlisted child environment, size-capped logs, nice/ionice, heartbeat thread with its own connection, admission probes (disk, workspace, memory incl. cgroup headroom, load), graceful release without using an attempt, workspace cleanup on COMPLETED/CANCELLED. pytest 102/102 including tree kill, leader-exit cleanup, timeout, bounded output, admission, organizer cancel, graceful shutdown and a SIGKILL crash resumed by a second worker. Production thresholds still depend on Q10.
 
 ### TASK-007: Synthetic media fixtures cover all input profiles
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § Testing strategy](PLAN.md#testing-strategy)
 - **Depends on:** TASK-002
-- **Files:** `workers/media/tests/fixtures/`
+- **Files:** `workers/media/tests/media_fixtures.py`, `workers/media/tests/conftest.py`, `workers/media/tests/test_media_fixtures.py`
 
 FFmpeg-generated few-second fixtures: camera with offset and drift, separate mic, screen, no screen, single video with embedded audio, split files.
 
 **Acceptance criteria:**
 
-- [ ] Fixtures are generated in tests, not committed as binaries above 1 MB.
+- [x] Fixtures are generated in tests, not committed as binaries above 1 MB.
+- [x] Ground truth (camera offset 1.5 s, 1000 ppm drift, screen offset 0.8 s, slide changes every 4 s) is verified by measurement, not assumed.
 
 **Verification:**
 
 ```bash
-cd workers/media && uv run pytest tests/fixtures
+cd workers/media && uv run pytest tests/test_media_fixtures.py
 ```
 
 **Notes:**
@@ -205,25 +211,29 @@ cd workers/media && uv run pytest tests/fixtures
 **History:**
 
 - 2026-11-28: Created from PLAN.md.
+- 2026-11-28: Started.
+- 2026-11-28: The drift check failed with the first fixture (200 ppm gives only 2.4 ms over 12 s); drift exaggerated to 1000 ppm so short fixtures show it clearly.
+- 2026-11-28: Completed. Session-scoped FFmpeg fixtures (~8 s): 24-bit microphone WAV and split parts, camera MP4 with offset, drift and split parts, silent screen MKV with timed slides, single video with embedded audio, corrupt file. 8 tests verify streams, durations, splits, offset (within one frame), drift (within 1 ms), slide timing and corrupt-file rejection. Nothing binary is committed.
 
 ### TASK-008: Linux stages join → transcript run on fixtures
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § State machine](PLAN.md#state-machine)
 - **Depends on:** TASK-006, TASK-007
-- **Files:** `workers/media/pipeline/`
+- **Files:** `workers/media/studio_worker/pipeline/`, `workers/media/studio_worker/storage/store.py`, `workers/media/tests/pipeline/`, `workers/media/tests/media_fixtures.py`
 
 libx264 instead of VideoToolbox, faster-whisper with the upstream transcript shape, sync with recorded confidence, camera-only and single-video branches.
 
 **Acceptance criteria:**
 
-- [ ] All three profiles reach `transcript` on fixtures.
-- [ ] Recovered offsets match fixture offsets within one frame.
+- [x] All three profiles reach `transcript` on fixtures.
+- [x] Recovered offsets match fixture offsets within one frame.
 
 **Verification:**
 
 ```bash
 cd workers/media && uv run pytest tests/pipeline -m "not slow"
+RUN_WHISPER_TESTS=1 uv run pytest tests/pipeline -m slow   # opt-in, downloads the tiny model
 ```
 
 **Notes:**
@@ -232,25 +242,29 @@ cd workers/media && uv run pytest tests/pipeline -m "not slow"
 
 - 2026-11-28: Created from PLAN.md, blocked on Q1.
 - 2026-11-28: Unblocked: Q1 resolved, own Python implementation inspired by agent-cut.
+- 2026-11-28: Started. faster-whisper 1.2.1 with ctranslate2 4.9.0 and huggingface-hub 2.4.0 (newer releases younger than two weeks).
+- 2026-11-28: First run: window correlation scores ~0.1 because drift smears the peak; switched the window criterion to peak clarity and added a second pass that resamples each window by the first drift estimate. Loudness reached only -16.3 LUFS (linear loudnorm capped by true peak); added gain plus a -2 dBFS limiter before linear loudnorm.
+- 2026-11-28: Completed. Stages ingest, join, probe, proxy, audio, sync, transcript registered. On fixtures: camera offset 1.5005 s (truth 1.5), drift 1001.5 ppm (truth 1000), screen offset within one frame, clean audio residual <= 1 ms, about -14 LUFS. Silent screens get confidence `none`. Limitations: no visual sync yet, split screen recordings joined without gaps, real Whisper only in an opt-in test (not run yet), nothing verified on Linux yet.
+- 2026-11-28: Opt-in real Whisper test run (model `tiny`, 75 MB download approved by the owner). First run failed: faster-whisper 1.2.1 passes `metadata_errors` to PyAV, which av 19 no longer accepts. Fixed by decoding audio with FFmpeg to 16 kHz float32 and passing the samples to the model, so PyAV is not used for decoding. Test passes. Manual check on Czech speech synthesized by macOS: 16 words, understandable but with errors typical for `tiny`; `large-v3-turbo` quality and speed on the server are still to be measured.
 
 ### TASK-009: Headless final render produces a valid MP4
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
 - **Depends on:** TASK-008
-- **Files:** `workers/media/pipeline/render.py`
+- **Files:** `workers/media/studio_worker/pipeline/render.py`, `workers/media/studio_worker/pipeline/timeline.py`, `workers/media/tests/pipeline/test_render.py`
 
 FFmpeg filtergraph from approved cuts, offsets and drift, camera/screen or camera-only layout, intro/outro/teaser, final chapters, stream and duration validation. Optional FCPXML artifact.
 
 **Acceptance criteria:**
 
-- [ ] Fixture render duration matches the cut list within one frame; lip-sync check passes.
+- [x] Fixture render duration matches the cut list within one frame; lip-sync check passes.
 - [ ] Verified on one real recording with an approved budget (AC7).
 
 **Verification:**
 
 ```bash
-cd workers/media && uv run pytest tests/render
+cd workers/media && uv run pytest tests/pipeline/test_render.py
 ```
 
 **Notes:**
@@ -259,23 +273,25 @@ cd workers/media && uv run pytest tests/render
 
 - 2026-11-28: Created from PLAN.md, blocked on Q1.
 - 2026-11-28: Unblocked: Q1 resolved.
+- 2026-11-28: Started. Segment-wise H.264 render with identical encoder settings joined without re-encoding, single-pass audio from the clean main audio, optional intro/outro normalized to 1080p30, chapters mapped to final-video time and embedded, output validation (codecs, 1920x1080, 30 fps, AAC 48 kHz, durations, chapters). Sources with sync confidence `none` are refused unless confirmed in `sync_overrides.json`.
+- 2026-11-28: Test with flash/beep markers and an exaggerated 1 % drift found a one-frame shift per segment: `setpts=PTS-STARTPTS` after an accurate seek moved frames earlier. Fixed; markers now land within 7 ms of their audio (frame grid). The camera+screen layout is derived from the brand manual and awaits Q11. Real-recording verification (AC7) not done yet; FCPXML export not implemented.
 
 ### TASK-010: Reels, check and metadata stages
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § State machine](PLAN.md#state-machine)
 - **Depends on:** TASK-008
-- **Files:** `workers/media/pipeline/`
+- **Files:** `workers/media/studio_worker/pipeline/editorial.py`, `workers/media/studio_worker/pipeline/captions.py`, `workers/media/studio_worker/pipeline/reels.py`, `workers/media/studio_worker/pipeline/check.py`, `workers/media/studio_worker/pipeline/metadata.py`, `packages/contracts/src/chapters.ts`, `workers/media/tests/pipeline/test_reels_and_metadata.py`
 
 **Acceptance criteria:**
 
-- [ ] Selected highlights produce 1080×1920 reels with subtitles; check report passes on fixtures.
-- [ ] YouTube-compatible chapters use final-video times.
+- [x] Selected highlights produce 1080×1920 reels with subtitles; check report passes on fixtures.
+- [x] YouTube-compatible chapters use final-video times.
 
 **Verification:**
 
 ```bash
-cd workers/media && uv run pytest tests/reels tests/metadata
+cd workers/media && uv run pytest tests/pipeline/test_reels_and_metadata.py
 ```
 
 **Notes:**
@@ -284,29 +300,33 @@ cd workers/media && uv run pytest tests/reels tests/metadata
 
 - 2026-11-28: Created from PLAN.md, blocked on Q1.
 - 2026-11-28: Unblocked: Q1 resolved.
+- 2026-11-28: Note: the local macOS FFmpeg (Homebrew) has no `ass` filter; burned-in subtitles need FFmpeg with libass (worker image, CI).
+- 2026-11-28: Completed. Stages highlights (contract plus sentence-ID checks that reject invented times, snapped to sentence boundaries, configurable 30-60 s), previews (all candidates, 540x960), reels (selected, 1080x1920, camera aligned like the render, screen below when synchronized, speaker bar, subtitles as Pillow PNGs overlaid by FFmpeg, so no libass), check (format, duration, two-line safe-width subtitles, reel audio within 1 ms of the main audio, camera within one frame), metadata (SRT/VTT on the final-video timeline, plain transcript, chapters with YouTube rule checks). New `chapters` contract. A visual check moved subtitles from the slide area to the camera/screen seam. Not done here: face-tracked crop (center crop for now), social copy and article (need AI output, TASK-011), layout approval (Q11).
+- 2026-11-28: Reel layout and subtitle styling approved by the maintainer on the sample frame.
 
 ### TASK-011: AI editorial adapter with Ollama and strict validation
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
 - **Depends on:** TASK-003
-- **Files:** `workers/media/ai/`
+- **Files:** `workers/media/studio_worker/ai/`, `workers/media/studio_worker/pipeline/edit_plan.py`, `workers/media/studio_worker/pipeline/gate.py`, `workers/media/studio_worker/jobs/queue.py`, `packages/contracts/src/youtube.ts`, `workers/media/tests/ai/`
 
 Provider interface, Ollama implementation (JSON schema `format`), semantic chunking, per-chunk candidates, merge and global ranking, sentence-ID references, bounded retries, prompt/model/params recorded. Integration with stages waits for TASK-008.
 
 **Acceptance criteria:**
 
-- [ ] Automatic mode passes the review gate only when validation and sync confidence pass; until then `_advance_recording` stops every recording at review.
+- [x] Automatic mode passes the review gate only when validation and sync confidence pass; until then `_advance_recording` stops every recording at review.
 
-- [ ] Python validators re-check cross-field rules the generated models cannot express (`end > start`, `lastWord >= firstWord`, unique lists).
+- [x] Python validators re-check cross-field rules the generated models cannot express (`end > start`, `lastWord >= firstWord`, unique lists).
 
-- [ ] Invalid JSON, out-of-range times, invalid IDs, overlaps, duration violations and fabricated quotes are rejected (tests with fixtures).
-- [ ] Prompt-injection text in a transcript does not change the output schema or trigger actions (test).
+- [x] Invalid JSON, out-of-range times, invalid IDs, overlaps, duration violations and fabricated quotes are rejected (tests with fixtures).
+- [x] Prompt-injection text in a transcript does not change the output schema or trigger actions (test).
 
 **Verification:**
 
 ```bash
 cd workers/media && uv run pytest tests/ai
+RUN_OLLAMA_TESTS=1 AI_PROVIDER=ollama OLLAMA_BASE_URL=... uv run pytest tests/ai -m slow   # opt-in
 ```
 
 **Notes:**
@@ -316,19 +336,22 @@ cd workers/media && uv run pytest tests/ai
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Added criterion for cross-field checks missing from generated Pydantic models.
 - 2026-11-28: Added the automatic-mode review gate criterion (left open by TASK-004).
+- 2026-11-28: Completed. Provider interface with an Ollama client over plain HTTP (`/api/chat`, JSON Schema `format`, `think: false`, no tools); Pydantic response models are both the schema sent to the model and the validator; transcript chunked by sentences, per-chunk analysis plus one final ranking call; candidates referencing unknown IDs, outside 30-60 s, with banned brand terms or with quotes that were not said are dropped; malformed JSON retried with feedback (bounded); unusable output sets `review_required` instead of failing. New `youtube` contract. Minimal `edit_plan` (pause shortening merged with AI cuts). Automatic mode: conservative AI trims and pause cuts approved, top clips selected, review skipped only when AI and sync gates pass (otherwise `status_reason` explains why). Quality of qwen3.5:4b on Czech talks not evaluated (TASK-024); teaser, social copy, article and transcript corrections not implemented (TASK-025).
 
 ### TASK-012: Web app shell with Cloudflare Access authentication and authorization
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Security considerations](PLAN.md#security-considerations)
 - **Depends on:** TASK-002
-- **Files:** `apps/web/`
+- **Files:** `apps/web/`, `packages/db/src/progress.ts`, `packages/db/src/migrations.generated.ts`
 
 Next.js 16, next-intl (`cs`), T3 Env, Tailwind 4 with brand tokens from docs/brand.md, shadcn, `proxy.ts` verifying `Cf-Access-Jwt-Assertion` (jose, team JWKS, `aud`) and the organizer allowlist on all routes.
 
 **Acceptance criteria:**
 
-- [ ] Requests without a valid Access JWT, with a wrong `aud`, or from a non-allowlisted email get 401/403 (test).
+- [ ] Sentry follows the complete agents-md Next.js boilerplate (client, Node.js, Edge, `onRequestError`, sanitizer, `sentryLogger`, `apiErrorResponse`, source maps) with Sentry Logs enabled; no replay or tracing (TASK-022).
+
+- [x] Requests without a valid Access JWT, with a wrong `aud`, or from a non-allowlisted email get 401/403 (test).
 
 **Verification:**
 
@@ -342,13 +365,15 @@ pnpm --filter web test && pnpm --filter web build
 
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Unblocked: Q3 resolved as Cloudflare Zero Trust Access; next-auth replaced by Access JWT verification.
+- 2026-11-28: Added the Sentry boilerplate criterion (TASK-022).
+- 2026-11-29: Started. Next.js 16.4.6 app with brand tokens (Tailwind 4), self-hosted IBM Plex Mono, next-intl (cs), T3 Env, Cloudflare Access JWT verification in proxy.ts and in every page/route (dev bypass refused in production), migrations embedded for bundling. Processing screen approved by the owner as the visual direction, without the background grid. Open: Sentry boilerplate criterion, remaining screens.
 
 ### TASK-013: Recording creation and resumable upload via tusd
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
 - **Depends on:** TASK-004, TASK-005, TASK-012
-- **Files:** `apps/web/`, `docker-compose.yml`
+- **Files:** `apps/web/`, `packages/contracts/src/upload.ts`, `packages/db/src/uploads.ts`, `packages/db/migrations/0002_uploads.sql`, `workers/media/studio_worker/pipeline/inputs.py`, `docker-compose.yml`, `compose.dev.yaml`
 
 **Acceptance criteria:**
 
@@ -357,18 +382,24 @@ pnpm --filter web test && pnpm --filter web build
 **Verification:**
 
 ```bash
-pnpm --filter web test:e2e -- upload
+pnpm --filter @studio/web test:e2e
 ```
 
 **Notes:**
 
+- Upload parts live in `uploads` (migration 0002); the worker's ingest turns finished parts into `original_*` artifacts with a SHA-256 on first download and checks their size (`MIN_SCHEMA_VERSION` 2).
+- Validation before `QUEUED`: allowed role per profile, extension per role, size limit, container recognised from the first bytes (post-finish hook, ranged GET), every part finished and numbered without gaps.
+- Removed parts keep their stored object until retention (TASK-017) deletes unreferenced originals.
+- New web settings (server-only): `TUSD_URL`, `TUSD_HOOK_SECRET`, `MAX_UPLOAD_BYTES`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `PIPELINE_VERSION`.
+
 **History:**
 
 - 2026-11-28: Created from PLAN.md.
+- 2026-11-29: Started. tusd pinned to v2.10.1 (v2.10.2 to v2.10.4 are younger than two weeks). `proxy.ts` buffers request bodies up to 10 MB and truncates the rest, so `/files` is a streaming route handler outside the proxy matcher. Unit tests for contracts, DB, hooks, signature and worker adoption pass; the real tusd + RustFS E2E is pending.
 
 ### TASK-014: Processing view with SSE, logs, retry and cancel
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
 - **Depends on:** TASK-006, TASK-012
 - **Files:** `apps/web/`
@@ -388,6 +419,7 @@ pnpm --filter web test:e2e -- processing
 **History:**
 
 - 2026-11-28: Created from PLAN.md.
+- 2026-11-29: Processing view with SSE (Last-Event-ID resume, bounded stream lifetime, keepalive), circuit-trace pipeline, block progress bars only for measured progress, scanning bar otherwise, live log. Retry and cancel actions and an E2E reconnect test are still missing.
 
 ### TASK-015: Review, detail, archive, dashboard and settings screens
 
@@ -414,7 +446,7 @@ pnpm --filter web test && pnpm --filter web test:e2e
 
 ### TASK-016: Bastlírna branding for UI and video templates
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Open questions](PLAN.md#open-questions)
 - **Depends on:** TASK-012
 - **Files:** `branding/`, `apps/web/src/app/globals.css`, `docs/brand.md`
@@ -432,8 +464,12 @@ grep -rniE 'shadow|gradient|rounded-(sm|md|lg|xl|full)' apps/web/src branding ||
 
 **Notes:**
 
+- `layout` (composition in `layout.json`, checks synchronization before render) and `brand` (intro, outro, lower third with Pillow + FFmpeg) are registered; render draws from them. A test keeps every planned stage registered.
+- The look is Derived (Q11): needs approval on a rendered sample with the real IBM Plex Mono before broad use.
+
 **History:**
 
+- 2026-11-29: Started. Layout and brand stages implemented and tested; render validation now checks a constant 30 fps by frame count (the average rate drifted when the last frame was cut short, which failed renders without cuts).
 - 2026-11-28: Created from PLAN.md, blocked on Q2 and Q6.
 - 2026-11-28: Q2 resolved; still blocked on Q6 (no working Zemiro key yet).
 - 2026-11-28: Unblocked: brand manual v9 read with a new Zemiro key and extracted to docs/brand.md.
@@ -448,6 +484,7 @@ grep -rniE 'shadow|gradient|rounded-(sm|md|lg|xl|full)' apps/web/src branding ||
 **Acceptance criteria:**
 
 - [ ] Originals of failed/incomplete jobs and final artifacts are never auto-deleted; metadata survives cleanup (tests).
+- [ ] Objects of removed or replaced upload parts (`uploads.status = 'removed'`) and abandoned tus uploads (`.info`, `.part`, open multipart uploads) are cleaned up.
 
 **Verification:**
 
@@ -494,6 +531,12 @@ pnpm test:e2e:full
 
 **Acceptance criteria:**
 
+- [ ] The worker image installs `fonts-ibm-plex` (reel subtitles fail without it; Pillow's fallback font has no Czech diacritics).
+
+- [ ] The worker image ships FFmpeg 7 or newer with libass (render uses `-/filter_complex`).
+
+- [ ] Whisper models are provisioned without internet access from the worker (baked into the image or a one-shot download into a models volume); `WHISPER_OFFLINE=1` in production.
+
 - [ ] Pinned images, limits, PID limits, health checks, log rotation, non-root, only web on the external network (`docker compose config` + inspect script).
 - [ ] Only web and prometheus join the external network named by `STUDIO_SHARED_NETWORK`; Studio never creates or modifies it.
 - [ ] Deploy workflow follows the maintainer's existing conventions (release files copied locally on the runner host, runtime env files mode 0600 outside Git) and runs only on manual dispatch until approved.
@@ -511,6 +554,9 @@ docker compose config --quiet && scripts/check-compose-limits.sh
 
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Unblocked: no Komodo (Q4), shared network name confirmed (Q9), Cloudflare Access (Q3). Deployment follows existing conventions: GitHub Actions + GHCR + deploy script.
+- 2026-11-28: Added Whisper model provisioning (worker network is internal-only).
+- 2026-11-28: Added the FFmpeg 7+ requirement from the render stage.
+- 2026-11-28: Added the IBM Plex Mono font requirement from the reels stage.
 
 ### TASK-020: CI workflow ready for the owner-registered self-hosted runner
 
@@ -520,6 +566,8 @@ docker compose config --quiet && scripts/check-compose-limits.sh
 - **Files:** `.github/workflows/ci.yml`
 
 **Acceptance criteria:**
+
+- [ ] CI installs FFmpeg/FFprobe (with libass) so media fixture tests run instead of skipping.
 
 - [ ] Jobs use `runs-on: [self-hosted, linux, x64]` and the same PATH pinning and Buildx memory cap as the maintainer's other repositories.
 - [ ] Runner registration steps are documented for the owner in DEPLOY.md; no registration is performed by the agent.
@@ -537,6 +585,7 @@ actionlint .github/workflows/ci.yml
 
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Unblocked: owner registers the runner himself (Q5); repo is prepared like the maintainer's other repositories.
+- 2026-11-28: Added FFmpeg requirement for media fixture tests (TASK-007).
 
 ### TASK-021: Health endpoints, metrics and dedicated Prometheus
 
@@ -565,7 +614,123 @@ pnpm --filter web test -- metrics
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Scope extended with dedicated Prometheus (Q7).
 
+### TASK-022: Every component sends structured logs and errors to Sentry
+
+- **Status:** In progress
+- **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
+- **Depends on:** TASK-006
+- **Files:** `workers/media/studio_worker/observability.py`, `workers/media/studio_worker/runtime/worker.py`, `workers/media/studio_worker/__main__.py`, `workers/media/studio_worker/storage/init.py`, `workers/media/tests/test_observability.py`, `.env.example`
+
+Sentry following the agents-md baseline (`boilerplate/sentry`): no PII, no tracing or replay, sanitized events, operational metadata only. Python processes log JSON to stdout and, when `SENTRY_DSN` is set, send Sentry structured logs (INFO+) and issues (ERROR, uncaught exceptions). The web app adopts the complete Next.js boilerplate in TASK-012.
+
+**Acceptance criteria:**
+
+- [x] Worker and storage init log JSON with `recording_id`, `stage`, `attempt`, `code` fields and never log content.
+- [x] Sentry is disabled without `SENTRY_DSN`; with it, INFO+ records become Sentry logs and ERROR records issues.
+- [x] Events contain no user, request, extra, breadcrumbs or stack-frame variables; secret env values are redacted in events, logs and stdout (tests with an in-memory transport).
+- [x] A permanent stage failure is one Sentry issue tagged with stage and recording, fingerprinted by stage and error code.
+- [ ] The web app sends errors and logs through the boilerplate `sentryLogger` (TASK-012).
+
+**Verification:**
+
+```bash
+cd workers/media && uv run pytest tests/test_observability.py
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created on request ("Sentry everywhere with logs"). Worker part implemented with sentry-sdk 2.75.0 (newest release older than two weeks); `data_collection` replaces the deprecated `send_default_pii`. Web part waits for TASK-012.
+
+### TASK-023: Persist stage uploads outputs to RustFS and registers artifacts
+
+- **Status:** Completed
+- **Plan:** [PLAN.md § State machine](PLAN.md#state-machine)
+- **Depends on:** TASK-005, TASK-010
+- **Files:** `workers/media/studio_worker/pipeline/persist.py`, `workers/media/studio_worker/pipeline/publish.py`, `workers/media/studio_worker/ids.py`, `workers/media/tests/pipeline/test_persist.py`
+
+Upload validated outputs (lecture MP4, reels, subtitles, transcript, metadata, chosen intermediates) to `recordings/{id}/outputs/...` with checksums, record them in `artifacts`, then let the worker remove the workspace. Until this exists, outputs stay in the worker workspace only.
+
+**Acceptance criteria:**
+
+- [x] Every output is uploaded with SHA-256 and has an `artifacts` row; re-running replaces rows idempotently.
+- [x] A failed upload fails the stage without deleting the workspace.
+
+**Verification:**
+
+```bash
+cd workers/media && uv run pytest tests/pipeline -k persist
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created; found while finishing TASK-010 (no task owned the `persist` stage).
+- 2026-11-28: Completed. Shared `publish()` uploads with checksum verification and upserts the `artifacts` row by object key; previews and the transcript are published by their own stages so review can use them before any final render; `persist` publishes the lecture, reels, subtitles, transcript and metadata. pytest covers the full pipeline to COMPLETED with every object verified in storage, idempotent republishing and a failing upload (retryable, no row, workspace kept).
+
+### TASK-024: Editorial quality of the AI model is measured on real Czech talks
+
+- **Status:** Blocked
+- **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
+- **Depends on:** TASK-011
+- **Files:** `docs/`
+- **Blocker:** Needs real recordings and the server Ollama; owner provides recordings and an approved test budget.
+
+Run the editorial flow with `qwen3.5:4b` (and, for comparison, `qwen3:8b`) on representative talks; record acceptance rate of cuts, clips and chapters, latency and memory. Decide whether the default model is good enough.
+
+**Acceptance criteria:**
+
+- [ ] A short written evaluation with numbers per model and a recommendation.
+
+**Verification:**
+
+```bash
+RUN_OLLAMA_TESTS=1 uv run pytest tests/ai -m slow
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from TASK-011 (the brief forbids assuming quality without testing).
+
+### TASK-025: Teaser, social copy, article and transcript corrections are suggested
+
+- **Status:** Pending
+- **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
+- **Depends on:** TASK-011
+- **Files:** `workers/media/studio_worker/ai/`, `packages/contracts/src/`
+
+Remaining AI tasks from the brief: teaser sentences (cold open), social posts in the brand voice, article or structured summary, suggested transcript corrections (vocabulary-based). Each with a contract, validation against the transcript and review.
+
+**Acceptance criteria:**
+
+- [ ] Each output has a contract, cross-checks against the transcript and tests with a scripted provider.
+
+**Verification:**
+
+```bash
+cd workers/media && uv run pytest tests/ai
+```
+
+**Notes:**
+
+**History:**
+
+- 2026-11-28: Created from the parts of TASK-011 not done yet.
+
 ## Deferred
+
+- Face tracking (YuNet) for the camera crop in reels and the screen layout; center crop until then.
+
+- Optional FCPXML export of the approved edit for manual finishing in DaVinci Resolve.
+
+- Visual sync for silent screen recordings (slide changes seen by the camera); until then such screens get confidence `none` and need review.
+- Placing paused screen-recording parts on the timeline (gaps) instead of joining them back to back.
+
+- Scoped RustFS access keys for web and worker instead of the instance root key (the instance is dedicated to Studio; hardening follow-up before production).
 
 - Anthropic/OpenAI-compatible providers (interface only).
 - Optional GPU path for faster-whisper and NVENC after a GPU-sharing decision (Q8).

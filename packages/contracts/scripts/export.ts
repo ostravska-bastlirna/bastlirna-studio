@@ -5,6 +5,13 @@ import { join } from 'node:path';
 
 import { z } from 'zod';
 
+import {
+  OBJECT_KEY_MAX_LENGTH,
+  OBJECT_KEY_PATTERN,
+  OBJECT_KEY_SEGMENT_PATTERN,
+  STORAGE_AREAS,
+} from '../src/artifact';
+import { ULID_PATTERN } from '../src/primitives';
 import { RECORDING_STATUSES, TERMINAL_RECORDING_STATUSES } from '../src/recording-status';
 import { CONTRACT_SCHEMAS, type ContractName } from '../src/registry';
 import { STAGE_NAMES } from '../src/stage';
@@ -17,6 +24,7 @@ import {
 import {
   RECORDING_ID,
   validArtifact,
+  validChapters,
   validEditDecision,
   validEditDecisions,
   validHighlight,
@@ -25,6 +33,7 @@ import {
   validRecordingInput,
   validStage,
   validTranscript,
+  validYoutube,
 } from '../src/__tests__/fixtures';
 
 const root = join(import.meta.dirname, '..');
@@ -77,6 +86,20 @@ const parityFixtures: Record<ContractName, { valid: unknown[]; invalid: unknown[
         version: 1,
         decisions: [{ ...validEditDecision, type: 'delete_all' }],
       },
+    ],
+  },
+  chapters: {
+    valid: [validChapters],
+    invalid: [
+      { version: 1, chapters: [{ start: -1, title: 'x' }] },
+      { version: 1, chapters: [{ start: 1, title: '' }] },
+    ],
+  },
+  youtube: {
+    valid: [validYoutube],
+    invalid: [
+      { ...validYoutube, title: 'x'.repeat(101) },
+      { ...validYoutube, keywords: Array.from({ length: 16 }, (_, i) => `k${i}`) },
     ],
   },
   highlights: {
@@ -138,5 +161,20 @@ const stateMachinePy = [
 rmSync(generatedDir, { recursive: true, force: true });
 mkdirSync(generatedDir, { recursive: true });
 writeFileSync(join(generatedDir, 'state_machine.py'), stateMachinePy);
+
+const storageKeysPy = [
+  '"""Generated from packages/contracts/src/artifact.ts. Do not edit."""',
+  '',
+  'from typing import Final',
+  '',
+  `ULID_PATTERN: Final = ${JSON.stringify(ULID_PATTERN)}`,
+  `OBJECT_KEY_PATTERN: Final = ${JSON.stringify(OBJECT_KEY_PATTERN)}`,
+  `OBJECT_KEY_SEGMENT_PATTERN: Final = ${JSON.stringify(OBJECT_KEY_SEGMENT_PATTERN)}`,
+  `OBJECT_KEY_MAX_LENGTH: Final = ${OBJECT_KEY_MAX_LENGTH}`,
+  `STORAGE_AREAS: Final = ${pyTuple(STORAGE_AREAS)}`,
+  '',
+].join('\n');
+
+writeFileSync(join(generatedDir, 'storage_keys.py'), storageKeysPy);
 
 console.info(`exported ${Object.keys(CONTRACT_SCHEMAS).length} schemas`);

@@ -1,0 +1,383 @@
+{
+  "app": {
+    "name": "bastlírna_studio",
+    "prompt": "./studio --stav",
+    "skipToContent": "Přeskočit na obsah"
+  },
+  "dashboard": {
+    "title": "zpracování nahrávek",
+    "empty": "Zatím tu nic není. Až nahraješ první přednášku, uvidíš tady její zpracování.",
+    "open": "Otevřít",
+    "new": "Nová nahrávka"
+  },
+  "status": {
+    "DRAFT": "rozpracováno",
+    "UPLOADING": "nahrávání",
+    "QUEUED": "ve frontě",
+    "PROCESSING": "zpracovává se",
+    "AWAITING_REVIEW": "čeká na tebe",
+    "RENDERING": "renderuje se",
+    "COMPLETED": "hotovo",
+    "FAILED": "selhalo",
+    "CANCELLED": "zrušeno"
+  },
+  "stage": {
+    "ingest": "příjem souborů",
+    "join": "spojení částí",
+    "probe": "kontrola souborů",
+    "proxy": "náhledová videa",
+    "audio": "čištění zvuku",
+    "sync": "synchronizace",
+    "transcript": "přepis",
+    "ai_editorial": "návrhy AI",
+    "edit_plan": "plán střihu",
+    "highlights": "pasáže na reels",
+    "previews": "náhledy reels",
+    "review": "tvoje kontrola",
+    "layout": "rozvržení",
+    "brand": "grafika",
+    "render": "finální video",
+    "reels": "reels",
+    "check": "kontrola kvality",
+    "metadata": "titulky a kapitoly",
+    "persist": "uložení"
+  },
+  "stageStatus": {
+    "pending": "čeká",
+    "running": "běží",
+    "succeeded": "hotovo",
+    "failed": "chyba",
+    "cancelled": "zrušeno",
+    "invalidated": "znovu"
+  },
+  "stageTag": {
+    "pending": "[ ]",
+    "running": "[>>]",
+    "succeeded": "[ok]",
+    "failed": "[chyba]",
+    "cancelled": "[x]",
+    "invalidated": "[znovu]",
+    "waiting": "[ček]"
+  },
+  "processing": {
+    "pipeline": "průběh",
+    "current": "právě běží",
+    "nothingRunning": "Teď nic neběží.",
+    "attempt": "pokus {attempt} z {max}",
+    "unmeasured": "průběh nejde změřit, běží",
+    "units": {
+      "seconds": "{completed} / {total} s",
+      "frames": "{completed} / {total} snímků",
+      "items": "{completed} / {total}",
+      "bytes": "{completed} / {total} B"
+    },
+    "log": "log.txt",
+    "logEmpty": "Zatím bez záznamů.",
+    "live": "[ok] spojení živé",
+    "connecting": "připojuji…",
+    "reconnecting": "spojení přerušeno, připojuji znovu…",
+    "waitingForYou": "Zpracování čeká na tvou kontrolu.",
+    "failedHint": "Krok {stage} selhal ({code}). Zkus ho spustit znovu, nebo se podívej do logu.",
+    "back": "Zpět na přehled",
+    "steps": "{done} z {total} kroků"
+  },
+  "errors": {
+    "notFound": "Tahle nahrávka neexistuje nebo byla smazána."
+  },
+  "newRecording": {
+    "title": "nová nahrávka",
+    "back": "Zpět na přehled",
+    "intro": "Vyplň údaje o přednášce. Soubory nahraješ v dalším kroku a zpracování spustíš, až budou všechny nahrané.",
+    "talk": "přednáška",
+    "talkTitle": "Název přednášky",
+    "speakerName": "Přednášející",
+    "talkDescription": "Popis",
+    "talkDescriptionHint": "Nepovinné. Pomůže s popisem na YouTube.",
+    "event": "akce",
+    "eventName": "Název akce",
+    "eventDate": "Datum akce",
+    "language": "Jazyk přednášky",
+    "languages": {
+      "cs": "čeština",
+      "sk": "slovenština",
+      "en": "angličtina"
+    },
+    "vocabulary": "Slovník",
+    "vocabularyHint": "Jména, značky a zkratky, které má přepis napsat správně. Odděl je čárkou nebo novým řádkem.",
+    "editorialInstructions": "Pokyny ke střihu",
+    "editorialInstructionsHint": "Nepovinné. Například: vystřihni úvodní technické potíže.",
+    "sources": "co máš nahrané",
+    "profiles": {
+      "camera_mic": {
+        "label": "kamera + mikrofon",
+        "files": "video z kamery a zvuk z mikrofonu"
+      },
+      "camera_mic_screen": {
+        "label": "kamera + mikrofon + obrazovka",
+        "files": "video z kamery, zvuk z mikrofonu a záznam obrazovky"
+      },
+      "single_video": {
+        "label": "jedno video",
+        "files": "jeden hotový záznam se zvukem"
+      }
+    },
+    "mode": "kontrola",
+    "modes": {
+      "review": {
+        "label": "s mou kontrolou",
+        "hint": "Před finálním renderem se zpracování zastaví a počká na tebe."
+      },
+      "automatic": {
+        "label": "automaticky",
+        "hint": "Bez zastavení, pokud projdou všechny kontroly. Jinak počká na tebe."
+      }
+    },
+    "outputs": "výstupy",
+    "outputLabels": {
+      "lecture_video": "video přednášky",
+      "reels": "reels",
+      "transcript": "přepis",
+      "subtitles": "titulky",
+      "youtube_metadata": "popis a kapitoly na YouTube"
+    },
+    "consent": "Přednášející souhlasí se zpracováním a zveřejněním záznamu.",
+    "submit": "Vytvořit a nahrát soubory",
+    "submitting": "Vytvářím…",
+    "errors": {
+      "required": "Vyplň toto pole.",
+      "tooLong": "Text je moc dlouhý.",
+      "date": "Zadej platné datum.",
+      "consent": "Bez souhlasu přednášejícího nahrávku nezpracujeme.",
+      "outputs": "Vyber aspoň jeden výstup.",
+      "invalid": "Zkontroluj tuto hodnotu.",
+      "summary": "Formulář má chyby, oprav označená pole."
+    },
+    "editing": "přepis a střih"
+  },
+  "upload": {
+    "title": "nahrání souborů",
+    "intro": "Nahrávání pokračuje i po výpadku spojení. Když zavřeš okno, po návratu vyber stejný soubor a naváže se tam, kde skončilo.",
+    "back": "Zpět na přehled",
+    "roles": {
+      "camera": "kamera",
+      "microphone": "mikrofon",
+      "screen": "obrazovka",
+      "video": "video"
+    },
+    "roleHints": {
+      "camera": "MP4, MOV, MKV nebo WebM",
+      "microphone": "WAV, FLAC, MP3 nebo M4A",
+      "screen": "MP4, MOV, MKV nebo WebM",
+      "video": "MP4, MOV, MKV nebo WebM se zvukem"
+    },
+    "parts": "Nahrávka rozdělená do více souborů? Vyber je všechny najednou, seřadí se podle názvu.",
+    "choose": "Vybrat soubory",
+    "drop": "nebo je sem přetáhni",
+    "part": "část {part}",
+    "tags": {
+      "uploading": "[>>]",
+      "paused": "[||]",
+      "verifying": "[..]",
+      "uploaded": "[ok]",
+      "rejected": "[chyba]",
+      "failed": "[chyba]",
+      "queued": "[ ]"
+    },
+    "state": {
+      "queued": "čeká",
+      "uploading": "nahrává se",
+      "paused": "pozastaveno",
+      "verifying": "kontroluji soubor",
+      "uploaded": "nahráno",
+      "rejected": "soubor nejde použít",
+      "failed": "nahrávání selhalo"
+    },
+    "bytes": "{completed} z {total}",
+    "speed": "{speed}/s",
+    "pause": "Pozastavit",
+    "resume": "Pokračovat",
+    "retry": "Zkusit znovu",
+    "remove": "Odebrat",
+    "rejections": {
+      "unrecognized_format": "Obsah neodpovídá videu ani zvuku. Nahraj původní soubor z kamery nebo rekordéru.",
+      "size_mismatch": "Soubor dorazil neúplný. Nahraj ho znovu.",
+      "replaced": "Nahrazeno novějším nahráním.",
+      "unsupported_extension": "Tenhle typ souboru sem nepatří.",
+      "too_large": "Soubor je větší, než studio dovolí.",
+      "part_taken": "Tahle část už je nahraná. Nejdřív ji odeber.",
+      "recording_locked": "Nahrávka už se zpracovává, soubory nejde měnit.",
+      "role_not_needed": "Tenhle zdroj nahrávka nepotřebuje.",
+      "empty_file": "Soubor je prázdný.",
+      "unauthorized": "Přihlášení vypršelo. Obnov stránku.",
+      "upload_service_unavailable": "Služba pro nahrávání neodpovídá. Zkus to za chvíli.",
+      "uploads_not_configured": "Nahrávání není na tomhle serveru nastavené.",
+      "unknown": "Nahrávání selhalo. Zkus to znovu."
+    },
+    "problems": {
+      "missing_role": "Chybí {role}.",
+      "missing_part": "{role}: chybí část {part}.",
+      "in_progress": "{role}: část {part} se ještě nahrává.",
+      "rejected": "{role}: část {part} nejde použít, odeber ji."
+    },
+    "ready": "[ok] Všechno je nahrané.",
+    "submit": "Spustit zpracování",
+    "submitting": "Spouštím…",
+    "notConfigured": "Nahrávání není na tomhle serveru nastavené (chybí tusd nebo úložiště).",
+    "resumeHint": "Nahrávání se přerušilo. Vyber stejný soubor znovu a naváže tam, kde skončilo."
+  },
+  "nav": {
+    "home": "bastlírna_studio",
+    "open": "menu",
+    "close": "zavřít",
+    "label": "Hlavní navigace",
+    "links": {
+      "dashboard": "přehled",
+      "new": "nová nahrávka",
+      "howItWorks": "jak to funguje"
+    },
+    "current": "[*]",
+    "commands": {
+      "dashboard": "./studio --stav",
+      "new": "./studio --nova",
+      "howItWorks": "man studio"
+    }
+  },
+  "howItWorks": {
+    "title": "jak to funguje",
+    "intro": "Studio udělá ze záznamu přednášky sestříhané video, reels, přepis a titulky. Běží na našem serveru, jazykový model je lokální a nahrávky nikam ven neodcházejí.",
+    "architecture": "z čeho se skládá",
+    "architectureText": "Web přijímá soubory a ukazuje průběh. Těžkou práci dělá worker vedle něj. O stavu se domlouvají přes jednu databázi, soubory leží v soukromém úložišti.",
+    "nodes": {
+      "browser": "prohlížeč",
+      "browserNote": "organizátor",
+      "access": "Cloudflare Access",
+      "accessNote": "přihlášení",
+      "web": "web",
+      "webNote": "Next.js",
+      "upload": "tusd",
+      "uploadNote": "navazující upload",
+      "storage": "RustFS",
+      "storageNote": "soubory",
+      "database": "SQLite",
+      "databaseNote": "stav a fronta",
+      "worker": "worker",
+      "workerNote": "FFmpeg, Whisper",
+      "ai": "Ollama",
+      "aiNote": "lokální model"
+    },
+    "workflow": "průběh zpracování",
+    "workflowText": "Každý krok si výsledek uloží, takže po pádu nebo restartu se pokračuje tam, kde se skončilo. Když krok selže, zopakuje se jen on.",
+    "where": {
+      "web": "[web]",
+      "worker": "[worker]",
+      "you": "[ty]"
+    },
+    "phases": {
+      "upload": {
+        "title": "nahrání",
+        "text": "Vyplníš údaje o přednášce a nahraješ originály. Přerušené nahrávání naváže. Studio zkontroluje typ, velikost a obsah souborů a pustí nahrávku do fronty, až je všechno kompletní."
+      },
+      "prepare": {
+        "title": "příprava",
+        "text": "Worker si stáhne originály, ověří jejich otisk, spojí rozdělené části a udělá lehká náhledová videa pro další kroky."
+      },
+      "sound": {
+        "title": "zvuk a čas",
+        "text": "Vyčistí a srovná hlasitost zvuku na -14 LUFS, srovná kameru a obrazovku s mikrofonem včetně rozjíždění hodin a lokální Whisper napíše přepis."
+      },
+      "suggest": {
+        "title": "návrhy",
+        "text": "Lokální model navrhne střih, kapitoly, pasáže na reels a popis na YouTube. Všechno se kontroluje proti přepisu, vymyšlené citace a neplatné časy neprojdou."
+      },
+      "review": {
+        "title": "tvoje kontrola",
+        "text": "Zpracování se zastaví a počká na tebe. V režimu automaticky pokračuje samo, jen když projdou všechny kontroly."
+      },
+      "produce": {
+        "title": "výroba",
+        "text": "Zvolí rozvržení obrazu, připraví intro, outro a jmenovku, vyrenderuje finální video a reels, zkontroluje synchronizaci rtů, hlasitost a délky a připraví titulky a kapitoly na časové ose hotového videa."
+      },
+      "store": {
+        "title": "uložení",
+        "text": "Výstupy nahraje do úložiště s kontrolním součtem a zapíše je k nahrávce. Pracovní soubory na disku workeru smaže."
+      }
+    },
+    "conditions": {
+      "sync": "jen s více zdroji",
+      "reels": "jen když chceš reels",
+      "lecture": "jen když chceš video",
+      "notYet": "zatím chybí"
+    },
+    "outputs": "co z toho vypadne",
+    "outputsText": "Výstupy leží v úložišti u nahrávky. Stahování z webu přijde s obrazovkou detailu nahrávky.",
+    "outputHeaders": {
+      "output": "výstup",
+      "file": "soubor",
+      "format": "formát"
+    },
+    "outputList": {
+      "lecture": {
+        "name": "video přednášky",
+        "file": "lecture.mp4",
+        "format": "1920×1080, H.264, zvuk -14 LUFS, intro 4 s a outro 3 s"
+      },
+      "reels": {
+        "name": "reels",
+        "file": "reels/*.mp4",
+        "format": "1080×1920, H.264 a AAC, titulky vypálené do obrazu"
+      },
+      "subtitles": {
+        "name": "titulky",
+        "file": "lecture.cs.srt, .vtt",
+        "format": "časy podle hotového videa"
+      },
+      "transcript": {
+        "name": "přepis",
+        "file": "transcript.cs.txt, transcript.json",
+        "format": "text s časy, slova s časy"
+      },
+      "chapters": {
+        "name": "kapitoly",
+        "file": "chapters.txt",
+        "format": "formát pro popis na YouTube, s kontrolou pravidel"
+      },
+      "youtube": {
+        "name": "popis na YouTube",
+        "file": "youtube.json",
+        "format": "název a popis, ověřené"
+      },
+      "plan": {
+        "name": "plán střihu a pasáže",
+        "file": "edit_decisions.json, highlights.validated.json",
+        "format": "pro kontrolu a ruční úpravy"
+      },
+      "report": {
+        "name": "kontrolní zpráva",
+        "file": "check.json, render.json",
+        "format": "synchronizace, hlasitost, délky"
+      }
+    },
+    "missing": "co ještě chybí",
+    "missingList": [
+      "Obrazovka pro tvou kontrolu a schválení. Teď nahrávka ve stavu čeká na tebe nemá tlačítko, jak ji pustit dál.",
+      "Schválení podoby intra, outra a jmenovky na ukázce. Do té doby je grafika videa jen návrh.",
+      "Stahování výstupů, archiv a nastavení ve webu.",
+      "Opakování a zrušení zpracování z webu.",
+      "Úklid starých souborů, produkční nasazení a monitoring."
+    ],
+    "uploadSteps": {
+      "form": "formulář",
+      "upload": "nahrání",
+      "validate": "kontrola souborů",
+      "queue": "fronta"
+    },
+    "edges": {
+      "files": "/files",
+      "hooks": "hooky",
+      "state": "stav",
+      "queue": "fronta",
+      "objects": "soubory",
+      "prompt": "přepis"
+    }
+  }
+}

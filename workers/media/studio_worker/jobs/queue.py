@@ -313,3 +313,78 @@ def recover_expired(conn: sqlite3.Connection, *, now: datetime | None = None) ->
                 continue
             _fail_locked(conn, row, "lease_expired", "worker stopped responding", True, moment)
         return len(rows)
+
+
+def release(
+    conn: sqlite3.Connection, *, stage_id: str, worker_id: str, now: datetime | None = None
+) -> None:
+    """Return a running stage to the queue during a graceful shutdown.
+
+    The attempt is given back, because the stage did not fail; it simply has to run again.
+    """
+    moment = now or utcnow()
+    with _immediate(conn):
+        row = _owned_stage(conn, stage_id, worker_id)
+        _check_stage("running", "pending")
+        conn.execute(
+            "UPDATE stages SET status = 'pending', attempt = max(attempt - 1, 0), "
+            "lease_owner = NULL, lease_expires_at = NULL, progress_json = NULL WHERE id = ?",
+            (stage_id,),
+        )
+        _event(conn, row["recording_id"], row["name"], "info", "released (worker shutdown)", moment)
+
+
+def approve_review(
+    conn: sqlite3.Connection, *, recording_id: str, actor: str, now: datetime | None = None
+) -> None:
+    """Mark the pending review stage done and let processing continue.
+
+    Used by the automatic-mode gate and, later, by organizer approval in the web app.
+    """
+    moment = now or utcnow()
+    with _immediate(conn):
+        recording = conn.execute(
+            "SELECT status FROM recordings WHERE id = ?", (recording_id,)
+        ).fetchone()
+        if recording is None or recording["status"] != "AWAITING_REVIEW":
+            raise InvalidTransitionError("recording is not awaiting review")
+        review = conn.execute(
+            "SELECT id, ordinal, status FROM stages WHERE recording_id = ? AND name = 'review'",
+            (recording_id,),
+        ).fetchone()
+        if review is None or review["status"] != "pending":
+            raise InvalidTransitionError("review stage is not pending")
+        _check_stage("pending", "running")
+        _check_stage("running", "succeeded")
+        conn.execute(
+            "UPDATE stages SET status = 'succeeded', attempt = attempt + 1, started_at = ?, "
+            "finished_at = ?, lease_owner = NULL, lease_expires_at = NULL WHERE id = ?",
+            (iso(moment), iso(moment), review["id"]),
+        )
+        nxt = conn.execute(
+            "SELECT name FROM stages WHERE recording_id = ? AND ordinal > ? "
+            "AND status <> 'succeeded' ORDER BY ordinal LIMIT 1",
+            (recording_id, review["ordinal"]),
+        ).fetchone()
+        if nxt is None:
+            target = "COMPLETED"
+        elif nxt["name"] in RENDER_PHASE_STAGES:
+            target = "RENDERING"
+        else:
+            target = "PROCESSING"
+        _set_recording_status(conn, recording_id, target, None, moment)
+        _event(conn, recording_id, "review", "info", f"review approved by {actor[:80]}", moment)
+
+
+def note_review_reason(
+    conn: sqlite3.Connection, *, recording_id: str, reason: str, now: datetime | None = None
+) -> None:
+    """Explain why a recording waits for a person (shown in the web app)."""
+    moment = now or utcnow()
+    with _immediate(conn):
+        conn.execute(
+            "UPDATE recordings SET status_reason = ?, updated_at = ?, revision = revision + 1 "
+            "WHERE id = ? AND status = 'AWAITING_REVIEW'",
+            (reason[:1000], iso(moment), recording_id),
+        )
+        _event(conn, recording_id, "review", "info", reason, moment)

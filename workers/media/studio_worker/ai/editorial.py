@@ -1,0 +1,377 @@
+"""Editorial suggestions from a long transcript with a small model.
+
+1. Split the transcript into chunks of whole sentences (bounded by characters).
+2. Per chunk: summary, talk start, Q&A start, clip candidates, chapter starts.
+3. Validate every item against the transcript; drop invalid ones with a warning.
+4. Merge overlapping candidates; one final call ranks them and writes title,
+   description, keywords and chapters from the summaries only.
+5. Build contract-shaped edit decisions, highlights, chapters and YouTube metadata.
+
+Malformed JSON is retried a bounded number of times. When something cannot be produced
+or validated, the result is marked `review_required` instead of guessing.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from pydantic import BaseModel, ValidationError
+
+from studio_worker.ai.prompts import (
+    BANNED_TERMS,
+    PROMPT_VERSION,
+    chunk_prompt,
+    final_prompt,
+    system_prompt,
+)
+from studio_worker.ai.provider import LLMProvider
+from studio_worker.ai.schemas import Candidate, ChunkAnalysis, FinalPlan, json_schema
+
+TRIM_MARGIN = 0.3
+MIN_INTRO_TRIM = 3.0
+QA_EARLIEST_FRACTION = 0.6  # Q&A is only accepted in the last 40 % of the talk
+_QUOTE = re.compile(r"[„\"“]([^„\"“”]{3,})[”\"“]")
+
+
+@dataclass(frozen=True)
+class EditorialInputs:
+    transcript: dict[str, Any]
+    main_duration: float
+    language: str
+    vocabulary: Sequence[str]
+    instructions: str
+    automatic: bool
+    reel_min: float
+    reel_max: float
+    reels_count: int
+    chunk_chars: int
+    max_retries: int
+
+
+@dataclass
+class EditorialResult:
+    decisions: list[dict[str, Any]] = field(default_factory=list)
+    highlights: list[dict[str, Any]] = field(default_factory=list)
+    chapters: list[dict[str, Any]] = field(default_factory=list)
+    youtube: dict[str, Any] | None = None
+    summaries: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    review_reasons: list[str] = field(default_factory=list)
+    requests: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def review_required(self) -> bool:
+        return bool(self.review_reasons)
+
+    def provenance(self, provider: LLMProvider, parameters: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "version": 1,
+            "provider": provider.name,
+            "model": provider.model,
+            "prompt_version": PROMPT_VERSION,
+            "parameters": parameters,
+            "requests": self.requests,
+            "warnings": self.warnings,
+            "review_required": self.review_required,
+            "review_reasons": self.review_reasons,
+            "summaries": self.summaries,
+        }
+
+
+def chunk_sentences(
+    sentences: Sequence[dict[str, Any]], max_chars: int
+) -> list[list[dict[str, Any]]]:
+    chunks: list[list[dict[str, Any]]] = []
+    current: list[dict[str, Any]] = []
+    size = 0
+    for sentence in sentences:
+        length = len(sentence["text"]) + 24
+        if current and size + length > max_chars:
+            chunks.append(current)
+            current, size = [], 0
+        current.append(sentence)
+        size += length
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def _normalize(text: str) -> str:
+    return re.sub(r"\s+", " ", text.lower()).strip()
+
+
+def banned_terms(text: str) -> list[str]:
+    lowered = _normalize(text)
+    return [term for term in BANNED_TERMS if re.search(rf"(?<!\w){re.escape(term)}(?!\w)", lowered)]
+
+
+def slugify(text: str, fallback: str) -> str:
+    ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")[:60].strip("-")
+    return slug or fallback
+
+
+def _ask[Model: BaseModel](
+    provider: LLMProvider,
+    model: type[Model],
+    *,
+    system: str,
+    user: str,
+    purpose: str,
+    retries: int,
+    result: EditorialResult,
+) -> Model | None:
+    schema = json_schema(model)
+    prompt = user
+    for attempt in range(retries + 1):
+        generation = provider.generate_json(system=system, user=prompt, schema=schema)
+        result.requests.append(
+            {
+                "purpose": purpose,
+                "attempt": attempt + 1,
+                "duration_ms": generation.duration_ms,
+                "prompt_tokens": generation.prompt_tokens,
+                "completion_tokens": generation.completion_tokens,
+            }
+        )
+        try:
+            return model.model_validate(generation.data)
+        except ValidationError as error:
+            fields = sorted({".".join(str(p) for p in e["loc"]) or "root" for e in error.errors()})[
+                :10
+            ]
+            prompt = (
+                f"{user}\n\nYour previous answer did not match the schema (problems in: "
+                f"{', '.join(fields)}). Answer again with JSON only."
+            )
+    result.warnings.append(f"{purpose}: no valid answer after {retries + 1} attempts")
+    return None
+
+
+class _Transcript:
+    def __init__(self, transcript: dict[str, Any]) -> None:
+        self.sentences: list[dict[str, Any]] = transcript["sentences"]
+        self.by_id = {s["id"]: s for s in self.sentences}
+        self.order = {s["id"]: i for i, s in enumerate(self.sentences)}
+
+    def text_between(self, first: str, last: str) -> str:
+        return " ".join(s["text"] for s in self.sentences[self.order[first] : self.order[last] + 1])
+
+
+def _check_candidate(
+    candidate: Candidate, transcript: _Transcript, inputs: EditorialInputs
+) -> str | None:
+    first, last = candidate.start_sentence, candidate.end_sentence
+    if first not in transcript.by_id or last not in transcript.by_id:
+        return "references unknown sentences"
+    if transcript.order[last] < transcript.order[first]:
+        return "ends before it starts"
+    duration = transcript.by_id[last]["end"] - transcript.by_id[first]["start"]
+    if not inputs.reel_min <= duration <= inputs.reel_max:
+        return f"lasts {duration:.0f} s"
+    texts = (candidate.hook, candidate.title, candidate.why)
+    if any(banned_terms(text) for text in texts):
+        return "uses a banned term"
+    spoken = _normalize(transcript.text_between(first, last))
+    for text in texts:
+        for quote in _QUOTE.findall(text):
+            if _normalize(quote) not in spoken:
+                return "quotes words that were not said"
+    return None
+
+
+def _overlap(a: tuple[float, float], b: tuple[float, float]) -> float:
+    shorter = min(a[1] - a[0], b[1] - b[0])
+    common = min(a[1], b[1]) - max(a[0], b[0])
+    return common / shorter if shorter > 0 else 0.0
+
+
+def run_editorial(inputs: EditorialInputs, provider: LLMProvider) -> EditorialResult:
+    result = EditorialResult()
+    transcript = _Transcript(inputs.transcript)
+    if not transcript.sentences:
+        result.review_reasons.append("the transcript has no sentences")
+        return result
+    system = system_prompt(inputs.language)
+    candidates: list[tuple[Candidate, float, float]] = []
+    chapter_starts: list[tuple[str, str]] = []
+    talk_start: str | None = None
+    qa_start: str | None = None
+
+    chunks = chunk_sentences(transcript.sentences, inputs.chunk_chars)
+    for index, chunk in enumerate(chunks):
+        analysis = _ask(
+            provider,
+            ChunkAnalysis,
+            system=system,
+            user=chunk_prompt(
+                chunk,
+                vocabulary=inputs.vocabulary,
+                instructions=inputs.instructions,
+                reel_min=inputs.reel_min,
+                reel_max=inputs.reel_max,
+            ),
+            purpose=f"chunk {index + 1}/{len(chunks)}",
+            retries=inputs.max_retries,
+            result=result,
+        )
+        if analysis is None:
+            result.review_reasons.append(
+                f"part {index + 1} of the transcript could not be analysed"
+            )
+            continue
+        chunk_ids = {s["id"] for s in chunk}
+        result.summaries.append(analysis.summary)
+        if index == 0 and analysis.talk_starts_at in chunk_ids:
+            talk_start = analysis.talk_starts_at
+        if analysis.qa_starts_at in chunk_ids and qa_start is None:
+            moment = transcript.by_id[analysis.qa_starts_at]["start"]
+            if moment >= inputs.main_duration * QA_EARLIEST_FRACTION:
+                qa_start = analysis.qa_starts_at
+            else:
+                result.warnings.append("a Q&A start in the first 60 % of the talk was ignored")
+        for candidate in analysis.candidates:
+            problem = _check_candidate(candidate, transcript, inputs)
+            if problem:
+                result.warnings.append(f"clip candidate dropped: {problem}")
+                continue
+            start = transcript.by_id[candidate.start_sentence]["start"]
+            end = transcript.by_id[candidate.end_sentence]["end"]
+            if any(_overlap((start, end), (s, e)) > 0.5 for _, s, e in candidates):
+                continue
+            candidates.append((candidate, start, end))
+        for chapter in analysis.chapters:
+            if chapter.sentence in transcript.by_id and not banned_terms(chapter.title):
+                chapter_starts.append((chapter.sentence, chapter.title))
+
+    labelled = [(f"C{n:02d}", c, s, e) for n, (c, s, e) in enumerate(candidates, start=1)]
+    plan = _ask(
+        provider,
+        FinalPlan,
+        system=system,
+        user=final_prompt(
+            result.summaries,
+            [
+                {"id": cid, "duration": round(e - s), "hook": c.hook, "title": c.title}
+                for cid, c, s, e in labelled
+            ],
+            [{"sentence": sid, "title": title} for sid, title in chapter_starts],
+        ),
+        purpose="final",
+        retries=inputs.max_retries,
+        result=result,
+    )
+    if plan is None:
+        result.review_reasons.append("title, description and ranking could not be generated")
+
+    _decisions(result, transcript, inputs, talk_start, qa_start)
+    _highlights(result, labelled, plan, inputs)
+    _chapters(result, transcript, plan, chapter_starts)
+    if plan is not None:
+        problems = banned_terms(f"{plan.title} {plan.description} {' '.join(plan.keywords)}")
+        if problems:
+            result.review_reasons.append(f"YouTube texts use banned terms: {', '.join(problems)}")
+        result.youtube = {
+            "version": 1,
+            "title": plan.title.strip(),
+            "description": plan.description.strip(),
+            "keywords": list(dict.fromkeys(k.strip() for k in plan.keywords if k.strip()))[:15],
+        }
+    if inputs.reels_count > 0 and not result.highlights:
+        result.review_reasons.append("no usable clip candidates")
+    return result
+
+
+def _decisions(
+    result: EditorialResult,
+    transcript: _Transcript,
+    inputs: EditorialInputs,
+    talk_start: str | None,
+    qa_start: str | None,
+) -> None:
+    status = "approved" if inputs.automatic else "proposed"
+    if talk_start is not None:
+        end = transcript.by_id[talk_start]["start"] - TRIM_MARGIN
+        if end >= MIN_INTRO_TRIM:
+            result.decisions.append(
+                {
+                    "id": f"E{len(result.decisions) + 1:03d}",
+                    "type": "trim",
+                    "start": 0.0,
+                    "end": round(end, 3),
+                    "reason": "příprava před začátkem přednášky",
+                    "source": "ai",
+                    "status": status,
+                }
+            )
+    if qa_start is not None:
+        start = max(0.0, transcript.by_id[qa_start]["start"] - TRIM_MARGIN)
+        if inputs.main_duration - start > 1.0:
+            result.decisions.append(
+                {
+                    "id": f"E{len(result.decisions) + 1:03d}",
+                    "type": "trim",
+                    "start": round(start, 3),
+                    "end": round(inputs.main_duration, 3),
+                    "reason": "dotazy publika (Q&A do záznamu nedáváme)",
+                    "source": "ai",
+                    "status": status,
+                }
+            )
+
+
+def _highlights(
+    result: EditorialResult,
+    labelled: list[tuple[str, Candidate, float, float]],
+    plan: FinalPlan | None,
+    inputs: EditorialInputs,
+) -> None:
+    order = {cid: rank for rank, cid in enumerate(plan.ranking)} if plan else {}
+    ranked = sorted(labelled, key=lambda item: (order.get(item[0], len(order) + 1), item[2]))
+    used: set[str] = set()
+    for rank, (_cid, candidate, start, end) in enumerate(ranked):
+        number = len(result.highlights) + 1
+        slug = slugify(candidate.title, f"pasaz-{number}")
+        while slug in used:
+            slug = f"{slug[:55]}-{number}"
+        used.add(slug)
+        result.highlights.append(
+            {
+                "id": f"H{number:02d}",
+                "slug": slug,
+                "startSentenceId": candidate.start_sentence,
+                "endSentenceId": candidate.end_sentence,
+                "start": start,
+                "end": end,
+                "hook": candidate.hook.strip(),
+                "title": candidate.title.strip(),
+                "caption": candidate.why.strip()[:2200],
+                "keywords": [k.strip() for k in candidate.keywords if k.strip()][:10],
+                # Automatic mode publishes the best ones; review mode lets people choose.
+                "selected": inputs.automatic and rank < inputs.reels_count,
+            }
+        )
+
+
+def _chapters(
+    result: EditorialResult,
+    transcript: _Transcript,
+    plan: FinalPlan | None,
+    proposals: list[tuple[str, str]],
+) -> None:
+    picked = [(c.sentence, c.title) for c in plan.chapters] if plan else proposals
+    seen: set[str] = set()
+    chapters: list[dict[str, Any]] = []
+    for sentence, title in sorted(
+        ((s, t) for s, t in picked if s in transcript.by_id),
+        key=lambda item: transcript.order[item[0]],
+    ):
+        if sentence in seen or banned_terms(title):
+            continue
+        seen.add(sentence)
+        chapters.append({"start": transcript.by_id[sentence]["start"], "title": title.strip()})
+    result.chapters = chapters

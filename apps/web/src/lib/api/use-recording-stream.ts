@@ -1,0 +1,56 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+
+import type { RecordingEventView, RecordingProgressView } from '@studio/db';
+
+export type StreamStatus = 'connecting' | 'live' | 'reconnecting';
+
+type StreamState = {
+  view: RecordingProgressView;
+  events: RecordingEventView[];
+  status: StreamStatus;
+};
+
+const MAX_EVENTS = 200;
+
+/** Live state of one recording over SSE; the browser reconnects with Last-Event-ID. */
+export const useRecordingStream = (
+  initial: RecordingProgressView,
+  initialEvents: RecordingEventView[],
+) => {
+  const [state, setState] = useState<StreamState>({
+    view: initial,
+    events: initialEvents,
+    status: 'connecting',
+  });
+
+  useEffect(() => {
+    const after = initialEvents.at(-1)?.id ?? 0;
+    const source = new EventSource(`/api/recordings/${initial.id}/stream?after=${after}`);
+
+    const onSnapshot = (message: MessageEvent<string>) => {
+      const view = JSON.parse(message.data) as RecordingProgressView;
+
+      setState((previous) => ({ ...previous, view, status: 'live' }));
+    };
+    const onLog = (message: MessageEvent<string>) => {
+      const event = JSON.parse(message.data) as RecordingEventView;
+
+      setState((previous) =>
+        previous.events.some((item) => item.id === event.id)
+          ? previous
+          : { ...previous, events: [...previous.events, event].slice(-MAX_EVENTS), status: 'live' },
+      );
+    };
+
+    source.addEventListener('snapshot', onSnapshot);
+    source.addEventListener('log', onLog);
+    source.onopen = () => setState((previous) => ({ ...previous, status: 'live' }));
+    source.onerror = () => setState((previous) => ({ ...previous, status: 'reconnecting' }));
+
+    return () => source.close();
+  }, [initial.id, initialEvents]);
+
+  return state;
+};
