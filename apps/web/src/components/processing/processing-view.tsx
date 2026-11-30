@@ -1,11 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
-import type { RecordingEventView, RecordingProgressView, StageProgressView } from '@studio/db';
+import type {
+  ArtifactView,
+  RecordingEventView,
+  RecordingProgressView,
+  StageProgressView,
+} from '@studio/db';
 
 import { useRecordingStream } from '@/lib/api/use-recording-stream';
 import { BlockProgress } from '@/components/ui/block-progress';
@@ -14,11 +20,14 @@ import { TerminalWindow } from '@/components/ui/terminal-window';
 import { TypedPrompt } from '@/components/ui/typed-prompt';
 
 import { LogTail } from './log-tail';
+import { OutputsList } from './outputs-list';
 import { padState, PipelineTrace, type TraceStage } from './pipeline-trace';
+import { RecordingActions } from './recording-actions';
 
 type ProcessingViewProps = {
   initial: RecordingProgressView;
   initialEvents: RecordingEventView[];
+  outputs: ArtifactView[];
 };
 
 const number = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
@@ -63,9 +72,19 @@ const useNow = (active: boolean) => {
   return now;
 };
 
-export const ProcessingView = ({ initial, initialEvents }: ProcessingViewProps) => {
+export const ProcessingView = ({ initial, initialEvents, outputs }: ProcessingViewProps) => {
   const t = useTranslations();
   const { view, events, status } = useRecordingStream(initial, initialEvents);
+  const router = useRouter();
+  const lastStatus = useRef(view.status);
+
+  // New outputs and actions depend on the status: reload server data when it changes.
+  useEffect(() => {
+    if (lastStatus.current !== view.status) {
+      lastStatus.current = view.status;
+      router.refresh();
+    }
+  }, [view.status, router]);
   const running = view.stages.find((stage) => stage.status === 'running') ?? null;
   const now = useNow(running !== null);
   const failed = view.stages.find((stage) => stage.status === 'failed') ?? null;
@@ -140,6 +159,7 @@ export const ProcessingView = ({ initial, initialEvents }: ProcessingViewProps) 
             {view.statusReason ?? t('processing.waitingForYou')}
           </p>
         ) : null}
+        <RecordingActions recordingId={view.id} status={view.status} />
         {failed ? (
           <p className="max-w-[70ch] border border-amber px-4 py-3 text-sm text-amber">
             {t('processing.failedHint', {
@@ -190,6 +210,8 @@ export const ProcessingView = ({ initial, initialEvents }: ProcessingViewProps) 
           >
             <LogTail events={events} empty={t('processing.logEmpty')} stageLabel={stageLabel} />
           </TerminalWindow>
+
+          <OutputsList recordingId={view.id} outputs={outputs} />
         </div>
       </div>
     </main>

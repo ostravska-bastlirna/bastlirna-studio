@@ -1,0 +1,148 @@
+# DEPLOY.md
+
+Operational runbook for Bastlírna Studio. Agents run only commands written here. Host paths, network names and credentials are not in this repository; they live in the private infrastructure notes and reach the stack as environment variables.
+
+## Environments
+
+| Environment | Branch or ref | URL or host | Mechanism | Approval |
+| --- | --- | --- | --- | --- |
+| local | any | `http://localhost:3200` | `pnpm --filter @studio/web dev`, worker with `uv run`, RustFS and tusd from `compose.dev.yaml` | none |
+| production | `main` (or a chosen commit) | behind Cloudflare Tunnel and Zero Trust Access | GitHub Actions `deploy.yml` (manual dispatch) on the self-hosted runner, images in GHCR, `deploy/deploy.sh` | explicit owner confirmation in the current session, plus the `production` environment reviewers |
+
+## Required permissions
+
+- GitHub: permission to run workflows in `ostravska-bastlirna/bastlirna-studio`; the `production` environment should have required reviewers.
+- The workflow uses only the built-in `GITHUB_TOKEN` (push and pull GHCR images). No other secret is stored in GitHub.
+- Host: the runtime env files, mode `0600`, managed by the operator outside Git (see private infrastructure notes).
+
+## Verification gate
+
+Must pass before any deployment:
+
+```bash
+pnpm check
+```
+
+`pnpm check` includes `pnpm compose:check`, which runs `scripts/check-compose-limits.sh` (pinned images, limits, hardening, health checks, network membership).
+
+## Build
+
+Built by `deploy.yml` with a memory-capped Buildx builder and pushed as `ghcr.io/ostravska-bastlirna/bastlirna-studio-{web,worker}:<commit SHA>`. Locally (needs the base images):
+
+```bash
+docker build -f infra/docker/web.Dockerfile -t bastlirna-studio-web:local .
+docker build -f infra/docker/worker.Dockerfile -t bastlirna-studio-worker:local .
+```
+
+The worker build fails on purpose when FFmpeg is older than 7, has no libass, or IBM Plex Mono is missing.
+
+## Services
+
+| Service | Image | CPU | Memory | Networks | Notes |
+| --- | --- | ---: | ---: | --- | --- |
+| `web` | Studio web | 0.75 | 768 MiB | internal, shared (external) | applies database migrations on start; `/api/health` |
+| `worker` | Studio worker | `WORKER_CPUS` (2) | 4 GiB | internal, egress | one job at a time; reaches host Ollama via `host.docker.internal` |
+| `rustfs` | pinned digest | 0.75 | 1 GiB | internal | private bucket, no console |
+| `upload` | tusd v2.10.1, pinned digest | 0.5 | 256 MiB | internal | reached only through the web app's `/files` |
+| `whisper-models` | Studio worker | 1 | 1 GiB | egress | profile `setup`, one-shot model download |
+
+Every service is read-only with `tmpfs` for `/tmp`, drops all capabilities, has `no-new-privileges`, a PID limit, no swap and rotated JSON logs. Only `web` joins the shared network named by `STUDIO_SHARED_NETWORK`; Studio never creates or changes it (`external: true`). No service publishes a host port in production. The `egress` network exists because the worker must reach Ollama on the host; restrict its outbound traffic on the host firewall if needed.
+
+Volumes: `bastlirna-studio-data` (SQLite, shared by web and worker, both UID 10010), `bastlirna-studio-workspace` (worker scratch, removed per recording), `bastlirna-studio-whisper-models`, `bastlirna-studio-rustfs-data`, `bastlirna-studio-rustfs-logs`, `bastlirna-studio-upload-tmp`.
+
+## Environment variables
+
+Interpolated into `docker-compose.yml` from the runtime env files:
+
+| Variable | Used by | Notes |
+| --- | --- | --- |
+| `STUDIO_IMAGE_TAG` | web, worker | release commit SHA; written by `deploy/deploy.sh` into `STUDIO_RELEASE_ENV_FILE` |
+| `STUDIO_SHARED_NETWORK` | web | existing external network of the tunnel |
+| `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | rustfs, upload, web, worker | RustFS credentials are its root credentials |
+| `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | web | Cloudflare Zero Trust Access application |
+| `ORGANIZER_EMAILS` | web | comma-separated allowlist |
+| `TUSD_HOOK_SECRET` | web | at least 32 random characters |
+| `MAX_UPLOAD_BYTES` | web, upload | default 50 GiB |
+| `AI_PROVIDER`, `AI_MODEL`, `OLLAMA_BASE_URL` | worker | default `ollama`, `qwen3.5:4b`, `http://host.docker.internal:11434` |
+| `WHISPER_MODEL` | worker, whisper-models | default `large-v3-turbo` |
+| `WORKER_SENTRY_DSN` | worker | optional |
+| `WORKER_CPUS`, `FFMPEG_THREADS`, `WHISPER_THREADS`, `MIN_FREE_DISK_GB`, `WORKSPACE_MAX_GB`, `MAX_RECORDING_SECONDS` | worker | resource ceilings with defaults |
+
+`deploy/deploy.sh` refuses to release when the Access settings, the organizer list, the hook secret or the shared network are missing. A new variable needs to exist in the runtime env file before the release that uses it.
+
+Deploy workflow variables (GitHub repository or environment variables, not secrets): `STUDIO_DEPLOY_DIR`, `STUDIO_SOURCE`, `STUDIO_RELEASE_ENV_FILE`, optionally `STUDIO_COMPOSE_ARGS`. They point at the host Compose project that includes this repository's `docker-compose.yml`, the checkout it uses, and the file that holds `STUDIO_IMAGE_TAG`. That project must read `STUDIO_RELEASE_ENV_FILE` for interpolation (for example as a second `env_file` of its `include`), so a later redeploy of the whole host project keeps the released tag.
+
+## Database migrations
+
+- Location: `packages/db/migrations/*.sql` (embedded into the web build).
+- Apply: automatically by the web app on start, before the worker starts (`worker` waits for a healthy `web`). The worker only checks `MIN_SCHEMA_VERSION`.
+- Backward compatibility rule: expand, then contract. A migration must not break the previous worker release while the new web app is already running.
+
+## First release on a host
+
+Once, with the host Compose project prepared by the private infrastructure setup:
+
+```bash
+docker compose --project-directory "$STUDIO_DEPLOY_DIR" --profile setup run --rm whisper-models
+```
+
+Run it again only when `WHISPER_MODEL` changes. The worker itself has no internet access to download models.
+
+## Release
+
+### production
+
+- **Command:** `gh workflow run deploy.yml --repo ostravska-bastlirna/bastlirna-studio --ref main -f ref=<commit SHA or main>`, then approve the `production` environment.
+- **What it does:** builds and pushes both images for the commit, checks out the commit in `STUDIO_SOURCE`, writes `STUDIO_IMAGE_TAG`, pulls, starts RustFS, initialises the bucket (idempotent), starts `rustfs upload web worker` and waits until they are healthy. Other services of the host project are not touched.
+- **Verify:** `docker compose --project-directory "$STUDIO_DEPLOY_DIR" ps rustfs upload web worker` shows all four `healthy` (upload: `running`), and the Studio URL loads after Cloudflare Access.
+- **On failure:** the script prints service status, the last 80 log lines of web and worker, and the rollback command; then follow Rollback.
+- **Never:** `docker compose down` or `--remove-orphans` on the host project (it may hold other applications); delete volumes; edit the shared network; run migrations by hand; push images or release without the owner's approval in the current session.
+
+## Health checks
+
+- web: `GET /api/health` inside the container returns `{"status":"ok"}` (the database is readable). It is not behind Access but reveals nothing else.
+- worker: `python -m studio_worker.health` (database reachable at the required schema, FFmpeg present).
+- rustfs: `GET /health`.
+
+## Observability
+
+- Errors and logs: Sentry (worker today; web in TASK-022) and JSON logs in `docker compose logs`.
+- Metrics: Prometheus (TASK-021, not deployed yet).
+
+## Backup and restore
+
+What to back up: `bastlirna-studio-data` (SQLite: recordings, stages, uploads, artifact checksums) and `bastlirna-studio-rustfs-data` (originals and outputs). The workspace and model volumes can be recreated.
+
+Backup (consistent SQLite copy while running, then the object data with the services stopped or from a filesystem snapshot):
+
+```bash
+docker compose --project-directory "$STUDIO_DEPLOY_DIR" exec worker python -c "import sqlite3; sqlite3.connect('/data/studio.sqlite').backup(sqlite3.connect('/data/backup.sqlite'))"
+docker run --rm -v bastlirna-studio-data:/data:ro -v "$BACKUP_DIR":/backup busybox cp /data/backup.sqlite /backup/studio-$(date -u +%Y%m%dT%H%M%SZ).sqlite
+docker run --rm -v bastlirna-studio-rustfs-data:/data:ro -v "$BACKUP_DIR":/backup busybox tar -C /data -czf /backup/rustfs-$(date -u +%Y%m%dT%H%M%SZ).tar.gz .
+```
+
+Restore: stop `web worker upload rustfs`, restore both volumes from the same point in time, start them again with `deploy/deploy.sh <SHA of that time>`. Restoring only the database leaves artifact rows pointing at missing objects; restoring only RustFS leaves unreferenced objects.
+
+## Rollback
+
+```bash
+STUDIO_DEPLOY_DIR=... STUDIO_SOURCE=... STUDIO_RELEASE_ENV_FILE=... deploy/deploy.sh <previous SHA>
+```
+
+Previous releases are listed in `studio-releases.log` next to `STUDIO_RELEASE_ENV_FILE`; their images stay in GHCR. A rollback across a database migration is only safe while migrations follow expand, then contract; otherwise restore the database backup taken before the release.
+
+## Impact by changed files
+
+| Paths | Impact | Required step |
+| --- | --- | --- |
+| `apps/web/**`, `packages/**`, `pnpm-lock.yaml`, `infra/docker/web.Dockerfile` | web image | Release |
+| `workers/media/**`, `infra/docker/worker.Dockerfile` | worker image | Release |
+| `packages/db/migrations/**` | schema change | Release; check `MIN_SCHEMA_VERSION` and backward compatibility |
+| `docker-compose.yml` | stack change | Release; new variables into the runtime env file first |
+| `.github/workflows/deploy.yml`, `deploy/**` | release process | review with the owner |
+| `docs/**`, `*.md`, tests only | none | none |
+
+## Manual approval requirements
+
+- Every production release, image push and runner change needs the owner's explicit confirmation in the current session.
+- Automatic releases on push stay disabled until the owner approves them.

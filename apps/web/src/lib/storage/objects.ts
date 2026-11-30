@@ -57,3 +57,12 @@ export const readHead = async (key: string, bytes = 64): Promise<Uint8Array> => 
 
   return new Uint8Array(await response.arrayBuffer()).subarray(0, bytes);
 };
+
+/**
+ * Streams an object (optionally one byte range) without buffering it. Returns the storage
+ * response so status 206, Content-Range and Content-Length pass through for seeking.
+ */
+export const fetchObject = async (key: string, range: string | null): Promise<Response> =>
+  s3().client.fetch(objectUrl(key), {
+    headers: range && /^bytes=\d*-\d*$/.test(range) ? { Range: range } : {},
+  });

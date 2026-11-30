@@ -27,6 +27,19 @@ export const useRecordingStream = (
 
   useEffect(() => {
     const after = initialEvents.at(-1)?.id ?? 0;
+
+    // A server refresh brings newer events; merge them so the stream can resume after them.
+    setState((previous) => {
+      const known = new Set(previous.events.map((item) => item.id));
+      const fresh = initialEvents.filter((item) => !known.has(item.id));
+
+      return fresh.length === 0
+        ? previous
+        : {
+            ...previous,
+            events: [...previous.events, ...fresh].sort((a, b) => a.id - b.id).slice(-MAX_EVENTS),
+          };
+    });
     const source = new EventSource(`/api/recordings/${initial.id}/stream?after=${after}`);
 
     const onSnapshot = (message: MessageEvent<string>) => {
