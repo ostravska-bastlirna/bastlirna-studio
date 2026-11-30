@@ -1,7 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
 
 import { ProcessingView } from '@/components/processing/processing-view';
+import { listOutputs } from '@studio/db';
+
 import { requireViewer } from '@/lib/auth/viewer';
+import { readDatabase } from '@/lib/data/database';
 import { findRecording, parseRecordingId, recentEvents } from '@/lib/data/recordings';
 
 type RecordingPageProps = { params: Promise<{ id: string }> };
@@ -20,7 +23,13 @@ const RecordingPage = async ({ params }: RecordingPageProps) => {
     redirect(`/recordings/${id}/upload`);
   }
 
-  return <ProcessingView initial={recording} initialEvents={recentEvents(id)} />;
+  return (
+    <ProcessingView
+      initial={recording}
+      initialEvents={recentEvents(id)}
+      outputs={listOutputs(readDatabase(), id)}
+    />
+  );
 };
 
 export default RecordingPage;

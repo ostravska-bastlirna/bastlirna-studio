@@ -379,5 +379,38 @@
       "objects": "soubory",
       "prompt": "přepis"
     }
+  },
+  "actions": {
+    "approve": "Schválit a pokračovat",
+    "approveHint": "Po schválení se vyrenderuje finální video a reels.",
+    "retry": "Spustit znovu",
+    "retryHint": "Znovu poběží jen kroky, které selhaly.",
+    "cancel": "Zrušit zpracování",
+    "cancelConfirm": "Opravdu zrušit? Hotové kroky se zahodí jen z fronty, soubory zůstanou.",
+    "cancelYes": "Ano, zrušit",
+    "cancelNo": "Ne, nechat běžet",
+    "working": "Pracuji…",
+    "errors": {
+      "invalid_state": "Stav nahrávky se mezitím změnil. Obnov stránku.",
+      "not_found": "Nahrávka neexistuje."
+    }
+  },
+  "outputs": {
+    "title": "výstupy",
+    "empty": "Zatím žádné výstupy. Objeví se tady, až je zpracování uloží.",
+    "download": "Stáhnout",
+    "play": "Video přednášky",
+    "kinds": {
+      "lecture_video": "video přednášky",
+      "reel": "reel",
+      "preview": "náhled reelu",
+      "subtitles_srt": "titulky SRT",
+      "subtitles_vtt": "titulky VTT",
+      "transcript": "přepis",
+      "metadata": "metadata",
+      "highlights": "pasáže",
+      "edit_decisions": "plán střihu",
+      "thumbnail": "náhledový obrázek"
+    }
   }
 }

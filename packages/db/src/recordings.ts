@@ -3,6 +3,7 @@ import {
   canTransitionRecording,
   type RecordingInput,
   recordingInputSchema,
+  RENDER_PHASE_STAGES,
   type RecordingStatus,
   STAGE_NAMES,
   type StageName,
@@ -321,3 +322,57 @@ export const listStages = (db: StudioDatabase, recordingId: string): StoredStage
     maxAttempts: row.max_attempts,
     cancelRequested: row.cancel_requested === 1,
   }));
+
+/**
+ * Organizer approval: the pending review stage succeeds and processing continues with
+ * the render phase. Mirrors `approve_review` in workers/media (used by the automatic gate).
+ */
+export const approveReview = (db: StudioDatabase, id: string, actor: string): StoredRecording =>
+  db
+    .transaction(() => {
+      const row = requireRecording(db, id);
+
+      if (row.status !== 'AWAITING_REVIEW') {
+        throw new InvalidTransitionError(row.status, 'RENDERING');
+      }
+
+      const review = db
+        .prepare(
+          `SELECT id, ordinal, status FROM stages WHERE recording_id = ? AND name = 'review'`,
+        )
+        .get(id) as { id: string; ordinal: number; status: string } | undefined;
+
+      if (!review || review.status !== 'pending') {
+        throw new InvalidTransitionError(row.status, 'RENDERING');
+      }
+
+      const now = isoNow();
+
+      db.prepare(
+        `UPDATE stages SET status = 'succeeded', attempt = attempt + 1, started_at = ?, finished_at = ?,
+           lease_owner = NULL, lease_expires_at = NULL WHERE id = ?`,
+      ).run(now, now, review.id);
+
+      const next = db
+        .prepare(
+          `SELECT name FROM stages WHERE recording_id = ? AND ordinal > ? AND status <> 'succeeded'
+           ORDER BY ordinal LIMIT 1`,
+        )
+        .get(id, review.ordinal) as { name: StageName } | undefined;
+      const target: RecordingStatus = !next
+        ? 'COMPLETED'
+        : (RENDER_PHASE_STAGES as readonly string[]).includes(next.name)
+          ? 'RENDERING'
+          : 'PROCESSING';
+
+      transition(db, row, target, null);
+      appendEvent(db, {
+        recordingId: id,
+        stageName: 'review',
+        level: 'info',
+        message: `review approved by ${actor.slice(0, 80)}`,
+      });
+
+      return getRecording(db, id);
+    })
+    .immediate();

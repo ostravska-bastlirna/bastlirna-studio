@@ -1,4 +1,5 @@
 import {
+  approveReview,
   createRecording,
   getRecording,
   invalidateFrom,
@@ -128,5 +129,30 @@ describe('recording lifecycle', () => {
     expect(byName.transcript).toBe('pending');
     expect(byName.edit_plan).toBe('pending');
     expect(getRecording(ctx.db, id).revision).toBeGreaterThan(0);
+  });
+
+  it('continues with the render phase after an organizer approves the review', () => {
+    const { id } = createRecording(ctx.db, {
+      input: { ...validInput, outputs: ['lecture_video'] },
+      createdBy: 'x',
+    });
+
+    startUpload(ctx.db, id);
+    submitForProcessing(ctx.db, id, SUBMIT);
+    expect(() => approveReview(ctx.db, id, 'org@example.test')).toThrow(InvalidTransitionError);
+
+    ctx.db
+      .prepare(
+        `UPDATE stages SET status = 'succeeded' WHERE recording_id = ? AND name <> 'review'
+                AND ordinal < (SELECT ordinal FROM stages WHERE recording_id = ? AND name = 'review')`,
+      )
+      .run(id, id);
+    ctx.db.prepare(`UPDATE recordings SET status = 'AWAITING_REVIEW' WHERE id = ?`).run(id);
+
+    expect(approveReview(ctx.db, id, 'org@example.test').status).toBe('RENDERING');
+    expect(listStages(ctx.db, id).find((stage) => stage.name === 'review')?.status).toBe(
+      'succeeded',
+    );
+    expect(() => approveReview(ctx.db, id, 'org@example.test')).toThrow(InvalidTransitionError);
   });
 });

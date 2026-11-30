@@ -420,10 +420,11 @@ pnpm --filter web test:e2e -- processing
 
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-29: Processing view with SSE (Last-Event-ID resume, bounded stream lifetime, keepalive), circuit-trace pipeline, block progress bars only for measured progress, scanning bar otherwise, live log. Retry and cancel actions and an E2E reconnect test are still missing.
+- 2026-11-30: Retry (failed stages only), cancel (confirmed on the page) and review approval added as server actions; events that arrive with a server refresh are merged into the live log. The E2E reconnect test is still missing.
 
 ### TASK-015: Review, detail, archive, dashboard and settings screens
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
 - **Depends on:** TASK-013, TASK-014
 - **Files:** `apps/web/`
@@ -443,6 +444,7 @@ pnpm --filter web test && pnpm --filter web test:e2e
 **History:**
 
 - 2026-11-28: Created from PLAN.md.
+- 2026-11-30: Started. Review approval (`approveReview`, mirrors the worker's `approve_review`), outputs list with downloads and in-page lecture playback through a range-passing artifact route. Review editing (cuts, highlights, sync confirmation), archive filters and settings are still missing.
 
 ### TASK-016: Bastlírna branding for UI and video templates
 
