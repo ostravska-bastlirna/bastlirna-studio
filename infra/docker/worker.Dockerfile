@@ -9,7 +9,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never
 
-RUN apt-get update \
+# Fetch packages over HTTPS: some build hosts block outbound HTTP (port 80).
+RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg fonts-ibm-plex \
     && rm -rf /var/lib/apt/lists/* \
     # Render needs FFmpeg 7+ (-/filter_complex) with libass; fail the build otherwise.
