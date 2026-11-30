@@ -10,7 +10,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
 
 # Fetch packages over HTTPS: some build hosts block outbound HTTP (port 80).
-RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+# fonts-ibm-plex is in contrib on Debian 13; the base image enables main only.
+RUN sed -i -e 's|http://deb.debian.org|https://deb.debian.org|g' \
+        -e 's|^Components: main$|Components: main contrib|' /etc/apt/sources.list.d/debian.sources \
+    && grep -q '^Components: main contrib$' /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg fonts-ibm-plex \
     && rm -rf /var/lib/apt/lists/* \
