@@ -1,6 +1,9 @@
-# Bastlírna Studio production stack. Services are added task by task (TODO.md).
-# Host, network and credential values come from the environment (.env.example);
-# nothing here may name another stack's resources.
+# Bastlírna Studio production stack (DEPLOY.md). Host, network and credential values
+# come from the environment; nothing here names another stack's resources. The shared
+# network is only joined (external), never created or changed by Studio.
+# Web and worker settings default to empty so that the local RustFS/tusd setup keeps
+# working without them; deploy/deploy.sh refuses to release when any is missing and the
+# web app refuses to start without its production settings.
 name: bastlirna-studio
 
 x-logging: &logging
@@ -8,6 +11,28 @@ x-logging: &logging
   options:
     max-size: 10m
     max-file: '3'
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  init: true
+  restart: unless-stopped
+  logging: *logging
+
+x-worker-environment: &worker-environment
+  DATABASE_PATH: /data/studio.sqlite
+  WORKSPACE_DIR: /workspace
+  WHISPER_MODEL_DIR: /models
+  WHISPER_MODEL: ${WHISPER_MODEL:-large-v3-turbo}
+  WHISPER_OFFLINE: '1'
+  S3_ENDPOINT: http://bastlirna-studio-rustfs:9000
+  S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}
+  S3_REGION: ${S3_REGION:-us-east-1}
 
 services:
   rustfs:
@@ -95,7 +120,131 @@ services:
     stop_grace_period: 30s
     logging: *logging
 
+  web:
+    image: ghcr.io/ostravska-bastlirna/bastlirna-studio-web:${STUDIO_IMAGE_TAG:-unset}
+    <<: *hardening
+    environment:
+      DATABASE_PATH: /data/studio.sqlite
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
+      ORGANIZER_EMAILS: ${ORGANIZER_EMAILS:-}
+      TUSD_URL: http://bastlirna-studio-upload:8080
+      TUSD_HOOK_SECRET: ${TUSD_HOOK_SECRET:-}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-53687091200}
+      S3_ENDPOINT: http://bastlirna-studio-rustfs:9000
+      S3_BUCKET: ${S3_BUCKET:?Set S3_BUCKET}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Set S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      PIPELINE_VERSION: ${STUDIO_IMAGE_TAG:-}
+    volumes:
+      - studio-data:/data
+    tmpfs:
+      - /tmp:size=64m,uid=10010,gid=10010
+    networks:
+      internal:
+        aliases:
+          - bastlirna-studio-web
+      # Cloudflare Tunnel reaches the app here; Access JWKS are fetched through it.
+      shared:
+        aliases:
+          - bastlirna-studio-web
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch('http://127.0.0.1:3200/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    cpus: 0.75
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 256
+    stop_grace_period: 20s
+
+  worker:
+    image: ghcr.io/ostravska-bastlirna/bastlirna-studio-worker:${STUDIO_IMAGE_TAG:-unset}
+    <<: *hardening
+    environment:
+      <<: *worker-environment
+      WORKER_ID: bastlirna-studio-worker
+      STUDIO_RELEASE: ${STUDIO_IMAGE_TAG:-}
+      AI_PROVIDER: ${AI_PROVIDER:-ollama}
+      AI_MODEL: ${AI_MODEL:-qwen3.5:4b}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      SENTRY_DSN: ${WORKER_SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: production
+      WORKER_MAX_CONCURRENCY: '1'
+      FFMPEG_THREADS: ${FFMPEG_THREADS:-2}
+      WHISPER_THREADS: ${WHISPER_THREADS:-2}
+      MIN_FREE_DISK_GB: ${MIN_FREE_DISK_GB:-20}
+      WORKSPACE_MAX_GB: ${WORKSPACE_MAX_GB:-80}
+      MAX_RECORDING_SECONDS: ${MAX_RECORDING_SECONDS:-14400}
+    volumes:
+      - studio-data:/data
+      - worker-workspace:/workspace
+      - whisper-models:/models:ro
+    tmpfs:
+      - /tmp:size=512m,uid=10010,gid=10010
+    extra_hosts:
+      # Host Ollama (outside Compose); see DEPLOY.md.
+      - host.docker.internal:host-gateway
+    networks:
+      internal: {}
+      egress: {}
+    depends_on:
+      rustfs:
+        condition: service_healthy
+      web:
+        # The web app applies database migrations on start.
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -m, studio_worker.health]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    cpus: ${WORKER_CPUS:-2}
+    mem_limit: 4g
+    memswap_limit: 4g
+    pids_limit: 512
+    # Lets a running stage finish its checkpoint or be released cleanly.
+    stop_grace_period: 60s
+
+  # One-shot model download with network access (docker compose --profile setup run).
+  whisper-models:
+    profiles: [setup]
+    image: ghcr.io/ostravska-bastlirna/bastlirna-studio-worker:${STUDIO_IMAGE_TAG:-unset}
+    <<: *hardening
+    restart: 'no'
+    command: [python, -m, studio_worker.models, --dir, /models]
+    environment:
+      WHISPER_MODEL: ${WHISPER_MODEL:-large-v3-turbo}
+      HF_HOME: /tmp/hf
+    volumes:
+      - whisper-models:/models
+    tmpfs:
+      - /tmp:size=256m,uid=10010,gid=10010
+    networks:
+      egress: {}
+    cpus: 1
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 128
+
 volumes:
+  studio-data:
+    name: bastlirna-studio-data
+  worker-workspace:
+    name: bastlirna-studio-workspace
+  whisper-models:
+    name: bastlirna-studio-whisper-models
   upload-tmp:
     name: bastlirna-studio-upload-tmp
   rustfs-data:
@@ -108,3 +257,10 @@ networks:
   internal:
     name: bastlirna-studio-internal
     internal: true
+  # Outbound only for the worker (host Ollama) and the one-shot model download.
+  egress:
+    name: bastlirna-studio-egress
+  # Joined, never created or modified: the shared network of the host's tunnel.
+  shared:
+    name: ${STUDIO_SHARED_NETWORK:-bastlirna-studio-shared-unset}
+    external: true

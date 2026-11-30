@@ -36,6 +36,7 @@ describe('proxy matcher', () => {
     expect(matches('/files')).toBe(false);
     expect(matches('/files/recordings/x')).toBe(false);
     expect(matches('/api/uploads/hooks')).toBe(false);
+    expect(matches('/api/health')).toBe(false);
   });
 
   it('still guards everything else', () => {

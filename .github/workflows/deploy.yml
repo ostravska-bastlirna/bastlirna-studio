@@ -1,0 +1,103 @@
+name: Deploy
+
+# Manual only until the owner approves automatic releases (TODO.md TASK-019).
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to release
+        required: true
+        default: main
+
+permissions:
+  contents: read
+  packages: write
+
+# One release at a time; never interrupt a running update.
+concurrency:
+  group: bastlirna-studio-production
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/ostravska-bastlirna
+  BUILDER: bastlirna-studio-bounded-v1
+
+jobs:
+  build:
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 60
+    outputs:
+      sha: ${{ steps.ref.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Resolve commit
+        id: ref
+        shell: bash
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Prepare bounded builder
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Own builder with a memory cap, so a build cannot starve the media worker.
+          if ! docker buildx inspect "$BUILDER" >/dev/null 2>&1; then
+            docker buildx create --name "$BUILDER" --driver docker-container \
+              --driver-opt memory=4g,memory-swap=4g,cpu-period=100000,cpu-quota=200000
+          fi
+      - name: Log in to GHCR
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push images
+        shell: bash
+        env:
+          SHA: ${{ steps.ref.outputs.sha }}
+        run: |
+          set -euo pipefail
+          for image in web worker; do
+            docker buildx build --builder "$BUILDER" --pull --push \
+              --file "infra/docker/$image.Dockerfile" \
+              --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+              --label "org.opencontainers.image.revision=$SHA" \
+              --tag "$REGISTRY/bastlirna-studio-$image:$SHA" .
+          done
+      - name: Stop builder and keep cache
+        if: always()
+        shell: bash
+        run: docker buildx stop "$BUILDER" || true
+      - name: Log out of GHCR
+        if: always()
+        shell: bash
+        run: docker logout ghcr.io || true
+
+  deploy:
+    needs: build
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 30
+    # Required reviewers on this environment are the release approval.
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          persist-credentials: false
+      - name: Log in to GHCR
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Release
+        shell: bash
+        env:
+          STUDIO_DEPLOY_DIR: ${{ vars.STUDIO_DEPLOY_DIR }}
+          STUDIO_SOURCE: ${{ vars.STUDIO_SOURCE }}
+          STUDIO_RELEASE_ENV_FILE: ${{ vars.STUDIO_RELEASE_ENV_FILE }}
+          STUDIO_COMPOSE_ARGS: ${{ vars.STUDIO_COMPOSE_ARGS }}
+        run: deploy/deploy.sh "${{ needs.build.outputs.sha }}"
+      - name: Log out of GHCR
+        if: always()
+        shell: bash
+        run: docker logout ghcr.io || true

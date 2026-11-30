@@ -526,23 +526,23 @@ pnpm test:e2e:full
 
 ### TASK-019: Production Compose, networking, deploy script and DEPLOY.md
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Proposed architecture](PLAN.md#proposed-architecture)
 - **Depends on:** TASK-005, TASK-006, TASK-012
 - **Files:** `docker-compose.yml`, `infra/docker/`, `DEPLOY.md`, `.env.example`, `deploy/deploy.sh`, `.github/workflows/deploy.yml`
 
 **Acceptance criteria:**
 
-- [ ] The worker image installs `fonts-ibm-plex` (reel subtitles fail without it; Pillow's fallback font has no Czech diacritics).
+- [x] The worker image installs `fonts-ibm-plex` (reel subtitles fail without it; Pillow's fallback font has no Czech diacritics).
 
 - [ ] The worker image ships FFmpeg 7 or newer with libass (render uses `-/filter_complex`).
 
 - [ ] Whisper models are provisioned without internet access from the worker (baked into the image or a one-shot download into a models volume); `WHISPER_OFFLINE=1` in production.
 
 - [ ] Pinned images, limits, PID limits, health checks, log rotation, non-root, only web on the external network (`docker compose config` + inspect script).
-- [ ] Only web and prometheus join the external network named by `STUDIO_SHARED_NETWORK`; Studio never creates or modifies it.
+- [x] Only web and prometheus join the external network named by `STUDIO_SHARED_NETWORK`; Studio never creates or modifies it.
 - [ ] Deploy workflow follows the maintainer's existing conventions (release files copied locally on the runner host, runtime env files mode 0600 outside Git) and runs only on manual dispatch until approved.
-- [ ] Backup, restore and rollback documented.
+- [x] Backup, restore and rollback documented.
 
 **Verification:**
 
@@ -559,6 +559,7 @@ docker compose config --quiet && scripts/check-compose-limits.sh
 - 2026-11-28: Added Whisper model provisioning (worker network is internal-only).
 - 2026-11-28: Added the FFmpeg 7+ requirement from the render stage.
 - 2026-11-28: Added the IBM Plex Mono font requirement from the reels stage.
+- 2026-11-30: Started. Web (Next.js standalone, non-root, `/api/health`) and worker images (Debian 13: FFmpeg 7.1 with libass and `fonts-ibm-plex` asserted at build time; non-root; `studio_worker.health`), Compose services `web`, `worker` and one-shot `whisper-models` (profile `setup`, offline worker afterwards), `scripts/check-compose-limits.sh` in `pnpm compose:check`, `deploy/deploy.sh` (touches only Studio services, writes the release tag, rollback by SHA), manual `deploy.yml` and DEPLOY.md with backup, restore and rollback. Standalone web server smoke-tested locally (migrations, health, 401 without Access). Not yet verified: building the images (base images not pulled locally), a release on the host, the host project reading `STUDIO_RELEASE_ENV_FILE`.
 
 ### TASK-020: CI workflow ready for the owner-registered self-hosted runner
 
