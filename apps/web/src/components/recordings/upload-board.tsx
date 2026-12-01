@@ -17,8 +17,11 @@ import {
 import { BlockProgress } from '@/components/ui/block-progress';
 import { Button } from '@/components/ui/button';
 
+import { errorCode, resumesAutomatically } from './upload-errors';
+
 const CHUNK_BYTES = 50 * 1024 * 1024;
-const RETRY_DELAYS = [0, 1000, 3000, 5000, 10_000, 20_000, 30_000];
+// Reset after every chunk that gets through, so this only bounds one stalled chunk.
+const RETRY_DELAYS = [0, 1000, 3000, 5000, 10_000, 20_000, 30_000, 60_000, 60_000];
 const VERIFY_POLL_MS = 1500;
 
 type LocalState = 'queued' | 'uploading' | 'paused' | 'verifying' | 'failed';
@@ -111,27 +114,6 @@ export const assignParts = (
   return result.sort((a, b) => a.part - b.part);
 };
 
-const errorCode = (error: Error): string => {
-  const response = (error as DetailedError).originalResponse;
-  const status = response?.getStatus();
-
-  try {
-    const body = JSON.parse(response?.getBody() ?? '') as { code?: unknown };
-
-    if (typeof body.code === 'string') {
-      return body.code;
-    }
-  } catch {
-    // Not JSON: fall through to the status.
-  }
-
-  if (status === 401 || status === 403) {
-    return 'unauthorized';
-  }
-
-  return status === 502 || status === 503 ? 'upload_service_unavailable' : 'unknown';
-};
-
 export const UploadBoard = ({
   recordingId,
   roles,
@@ -204,6 +186,43 @@ export const UploadBoard = ({
     return () => window.removeEventListener('beforeunload', warn);
   }, [active]);
 
+  // Phones stop the network when the screen locks; keep it on while files are sent.
+  useEffect(() => {
+    if (!active || !('wakeLock' in navigator)) {
+      return undefined;
+    }
+
+    let lock: WakeLockSentinel | null = null;
+    let released = false;
+    const acquire = () => {
+      if (document.visibilityState !== 'visible' || (lock && !lock.released)) {
+        return;
+      }
+
+      navigator.wakeLock
+        .request('screen')
+        .then((sentinel) => {
+          lock = sentinel;
+
+          if (released) {
+            void sentinel.release();
+          }
+        })
+        .catch(() => {
+          // Denied (battery saver, permissions policy): uploads still resume on return.
+        });
+    };
+
+    acquire();
+    document.addEventListener('visibilitychange', acquire);
+
+    return () => {
+      released = true;
+      document.removeEventListener('visibilitychange', acquire);
+      void lock?.release().catch(() => undefined);
+    };
+  }, [active]);
+
   const start = useCallback(
     (item: LocalUpload) => {
       const upload = new Upload(item.file, {
@@ -260,6 +279,35 @@ export const UploadBoard = ({
     },
     [recordingId, router, update],
   );
+
+  // A dropped connection resumes from tusd's offset once the page is back and online.
+  const localRef = useRef(local);
+
+  useEffect(() => {
+    localRef.current = local;
+  }, [local]);
+
+  useEffect(() => {
+    const resumeDropped = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) {
+        return;
+      }
+
+      for (const item of Object.values(localRef.current)) {
+        if (item.state === 'failed' && resumesAutomatically(item.error)) {
+          start(item);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', resumeDropped);
+    window.addEventListener('online', resumeDropped);
+
+    return () => {
+      document.removeEventListener('visibilitychange', resumeDropped);
+      window.removeEventListener('online', resumeDropped);
+    };
+  }, [start]);
 
   const add = (role: UploadRole, files: File[]) => {
     setNotice(null);

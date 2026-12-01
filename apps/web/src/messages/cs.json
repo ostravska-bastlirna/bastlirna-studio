@@ -222,6 +222,7 @@
       "unauthorized": "Přihlášení vypršelo. Obnov stránku.",
       "upload_service_unavailable": "Služba pro nahrávání neodpovídá. Zkus to za chvíli.",
       "uploads_not_configured": "Nahrávání není na tomhle serveru nastavené.",
+      "network": "Spojení se přerušilo. Nahrávání naváže samo, jakmile bude stránka otevřená a online.",
       "unknown": "Nahrávání selhalo. Zkus to znovu."
     },
     "problems": {
