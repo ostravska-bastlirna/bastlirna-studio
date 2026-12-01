@@ -2,8 +2,11 @@
 # Web app: Next.js standalone output with the workspace packages and better-sqlite3.
 # Build from the repository root: docker build -f infra/docker/web.Dockerfile .
 ARG NODE_IMAGE=node:24.22.1-trixie-slim@sha256:89c5244bc22a9bc3287d89ebc7e49b9cb5bb84cd40e6175ac3421d5a9f68b95a
+# Same Node and Debian release as NODE_IMAGE, plus python3, make and g++:
+# better-sqlite3 ships no prebuilt binaries, so node-gyp compiles it during install.
+ARG NODE_BUILD_IMAGE=node:24.22.1-trixie@sha256:f1e034976f948cf212ef1f659c12e5dd58ac7eab947831813e81a62401ca38be
 
-FROM ${NODE_IMAGE} AS build
+FROM ${NODE_BUILD_IMAGE} AS build
 ENV NEXT_TELEMETRY_DISABLED=1 \
     SKIP_ENV_VALIDATION=1 \
     HUSKY=0
