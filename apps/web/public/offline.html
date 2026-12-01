@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#05080c" />
+    <meta name="robots" content="noindex" />
+    <title>bastlírna_studio</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        background: #05080c;
+        color: #f0f1ed;
+        font-family: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+      }
+      main {
+        box-sizing: border-box;
+        max-width: 40rem;
+        padding: calc(48px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 48px
+          max(16px, env(safe-area-inset-left));
+      }
+      .prompt {
+        margin: 0 0 32px;
+        font-size: 14px;
+        color: #2fd6ff;
+      }
+      h1 {
+        margin: 0 0 16px;
+        font-size: 40px;
+        font-weight: 500;
+        line-height: 1.1;
+        letter-spacing: -0.04em;
+      }
+      p {
+        margin: 0 0 32px;
+        font-size: 16px;
+        line-height: 1.6;
+        color: #a9b3bf;
+      }
+      button {
+        min-height: 44px;
+        padding: 8px 24px;
+        border: 1px solid #2fd6ff;
+        border-radius: 0;
+        background: #2fd6ff;
+        color: #05080c;
+        font: inherit;
+        font-size: 16px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #6fe4ff;
+      }
+      button:focus-visible {
+        outline: 2px solid #2fd6ff;
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="prompt">&gt; ./studio --stav<br />[chyba] síť nedostupná</p>
+      <h1>bez připojení</h1>
+      <p>
+        Studio potřebuje spojení se serverem. Rozpracované nahrávání naváže, až se síť vrátí a
+        vybereš stejný soubor.
+      </p>
+      <button type="button" onclick="location.reload()">Zkusit znovu</button>
+    </main>
+  </body>
+</html>

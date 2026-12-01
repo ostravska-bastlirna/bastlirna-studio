@@ -6,16 +6,9 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-const LINKS = [
-  { key: 'dashboard', href: '/' },
-  { key: 'new', href: '/recordings/new' },
-  { key: 'howItWorks', href: '/how-it-works' },
-] as const;
+import { isCurrentPath, NAV_LINKS } from './nav-links';
 
-const isCurrent = (pathname: string, href: string) =>
-  href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
-
-/** Wordmark and a menu that opens like a terminal listing of commands. */
+/** Wordmark and, from `sm` up, a menu that opens like a terminal listing of commands. */
 export const SiteHeader = () => {
   const t = useTranslations('nav');
   const pathname = usePathname();
@@ -60,7 +53,7 @@ export const SiteHeader = () => {
   }, [open]);
 
   return (
-    <header className="relative z-20 border-b border-line">
+    <header className="relative z-20 border-b border-line pt-[env(safe-area-inset-top)]">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-8">
         <Link href="/" className="text-sm font-medium text-ink hover:text-azure">
           {t('home')}
@@ -71,7 +64,7 @@ export const SiteHeader = () => {
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((value) => !value)}
-          className="flex items-center gap-3 border border-line px-3 py-1.5 text-xs text-ink hover:border-azure hover:text-azure aria-expanded:border-azure aria-expanded:text-azure"
+          className="hidden items-center gap-3 border border-line sm:flex px-3 py-1.5 text-xs text-ink hover:border-azure hover:text-azure aria-expanded:border-azure aria-expanded:text-azure"
         >
           <span aria-hidden className="flex w-4 flex-col gap-[3px]">
             <span
@@ -91,11 +84,11 @@ export const SiteHeader = () => {
         id={panelId}
         aria-label={t('label')}
         hidden={!open}
-        className="absolute inset-x-0 top-full border-b border-line bg-surface"
+        className="absolute inset-x-0 top-full hidden border-b border-line bg-surface sm:block"
       >
         <ul className="mx-auto flex max-w-6xl flex-col px-4 py-3 sm:px-8">
-          {LINKS.map((link, index) => {
-            const current = isCurrent(pathname, link.href);
+          {NAV_LINKS.map((link, index) => {
+            const current = isCurrentPath(pathname, link.href);
 
             return (
               <li

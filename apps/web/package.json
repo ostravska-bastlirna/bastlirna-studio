@@ -10,6 +10,7 @@
     "test": "jest",
     "demo:seed": "tsx scripts/demo.ts seed",
     "demo:simulate": "tsx scripts/demo.ts simulate",
+    "icons:generate": "tsx scripts/icons.ts",
     "test:e2e": "jest -c jest.e2e.config.cjs"
   },
   "dependencies": {
