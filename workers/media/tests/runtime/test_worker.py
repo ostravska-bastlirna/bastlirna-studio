@@ -108,6 +108,42 @@ def test_admission_keeps_work_queued(
     assert recording_status(conn, recording) == "QUEUED"
 
 
+def _worker_row(conn: sqlite3.Connection) -> sqlite3.Row:
+    row = conn.execute(
+        "SELECT admission, reasons_json, seen_at, stale_after, changed_at FROM worker_status "
+        "WHERE worker_id = 'test-worker'"
+    ).fetchone()
+    assert row is not None
+    return row  # type: ignore[no-any-return]
+
+
+def test_paused_admission_is_visible_to_the_ui(
+    conn: sqlite3.Connection, db_path: Path, tmp_path: Path
+) -> None:
+    add_recording(conn, ["ingest"])
+    free = {"bytes": 1 * GIB}
+    probes = Probes(
+        free_disk=lambda _p: free["bytes"],
+        workspace_size=lambda _p: 0,
+        available_memory=lambda: 8 * GIB,
+        load_per_cpu=lambda: 0.1,
+    )
+    worker = Worker(_settings(db_path, tmp_path), stages={"ingest": _write_marker}, probes=probes)
+
+    worker.run_once(conn, threading.Event())
+    paused = _worker_row(conn)
+    assert paused["admission"] == "paused"
+    assert paused["reasons_json"] == '["low_disk"]'
+    assert paused["stale_after"] > paused["seen_at"]
+
+    free["bytes"] = 500 * GIB
+    assert worker.run_once(conn, threading.Event()) is True
+    reopened = _worker_row(conn)
+    assert reopened["admission"] == "open"
+    assert reopened["reasons_json"] == "[]"
+    assert reopened["changed_at"] >= paused["changed_at"]
+
+
 def test_retryable_errors_use_the_attempt_budget(
     conn: sqlite3.Connection, db_path: Path, tmp_path: Path
 ) -> None:

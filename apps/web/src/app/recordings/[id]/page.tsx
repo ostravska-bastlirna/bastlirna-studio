@@ -5,7 +5,7 @@ import { listOutputs } from '@studio/db';
 
 import { requireViewer } from '@/lib/auth/viewer';
 import { readDatabase } from '@/lib/data/database';
-import { findRecording, parseRecordingId, recentEvents } from '@/lib/data/recordings';
+import { findRecording, parseRecordingId, recentEvents, workerHealth } from '@/lib/data/recordings';
 
 type RecordingPageProps = { params: Promise<{ id: string }> };
 
@@ -27,6 +27,7 @@ const RecordingPage = async ({ params }: RecordingPageProps) => {
     <ProcessingView
       initial={recording}
       initialEvents={recentEvents(id)}
+      initialWorker={workerHealth()}
       outputs={listOutputs(readDatabase(), id)}
     />
   );

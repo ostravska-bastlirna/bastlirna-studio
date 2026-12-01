@@ -26,6 +26,7 @@ from studio_worker.jobs.queue import (
     recover_expired,
     release,
 )
+from studio_worker.jobs.status import report_worker, touch_worker
 from studio_worker.pipeline.gate import automatic_review_blockers
 from studio_worker.runtime.admission import Probes, check_admission
 from studio_worker.runtime.settings import WorkerSettings
@@ -41,6 +42,13 @@ from studio_worker.runtime.workspace import recording_workspace, remove_recordin
 log = logging.getLogger("studio_worker")
 
 _CLEANUP_STATUSES = ("COMPLETED", "CANCELLED")
+# How often the worker refreshes its `worker_status` row at most.
+_STATUS_SECONDS = 30.0
+
+
+def _status_stale_seconds(settings: WorkerSettings) -> float:
+    """After this long without a report the UI treats the worker as silent."""
+    return 3 * max(settings.poll_seconds, settings.heartbeat_seconds, _STATUS_SECONDS)
 
 
 def _fields(claim: Claim, **more: Any) -> dict[str, Any]:
@@ -87,6 +95,14 @@ class _Heartbeat:
                 with self._lock:
                     progress, self._progress = self._progress, None
                 try:
+                    touch_worker(
+                        conn,
+                        worker_id=self.settings.worker_id,
+                        stale_seconds=_status_stale_seconds(self.settings),
+                    )
+                except sqlite3.Error:
+                    log.warning("worker status not updated", exc_info=True)
+                try:
                     if heartbeat(
                         conn,
                         stage_id=self.claim.stage_id,
@@ -115,6 +131,8 @@ class Worker:
         self.stages = stages
         self.probes = probes
         self._blocked_reasons: tuple[str, ...] = ()
+        self._reported_codes: tuple[str, ...] | None = None
+        self._reported_at = 0.0
 
     def run(self, stop: threading.Event) -> None:
         conn = connect(self.settings.database_path)
@@ -134,6 +152,7 @@ class Worker:
         if recovered:
             log.warning("recovered stages with expired leases", extra={"count": recovered})
         admission = check_admission(self.settings, self.probes)
+        self._report_status(conn, admission.codes)
         if not admission.allowed:
             if admission.reasons != self._blocked_reasons:
                 log.warning("admission paused", extra={"reasons": "; ".join(admission.reasons)})
@@ -156,6 +175,24 @@ class Worker:
             scope.set_tag("recording_id", claim.recording_id)
             self._execute(conn, claim, stop)
         return True
+
+    def _report_status(self, conn: sqlite3.Connection, codes: tuple[str, ...]) -> None:
+        """Tell the UI whether admission is open; on change, else at most every 30 s."""
+        fresh = time.monotonic() - self._reported_at < _STATUS_SECONDS
+        if codes == self._reported_codes and fresh:
+            return
+        try:
+            report_worker(
+                conn,
+                worker_id=self.settings.worker_id,
+                reasons=codes,
+                stale_seconds=_status_stale_seconds(self.settings),
+            )
+        except sqlite3.Error:
+            log.warning("worker status not updated", exc_info=True)
+            return
+        self._reported_codes = codes
+        self._reported_at = time.monotonic()
 
     def _execute(self, conn: sqlite3.Connection, claim: Claim, stop: threading.Event) -> None:
         beat = _Heartbeat(self.settings, claim, stop)
