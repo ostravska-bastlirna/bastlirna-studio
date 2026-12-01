@@ -8,9 +8,11 @@ import { useRouter } from 'next/navigation';
 
 import type {
   ArtifactView,
+  HighlightView,
   RecordingEventView,
   RecordingProgressView,
   StageProgressView,
+  WorkerHealthView,
 } from '@studio/db';
 
 import { useRecordingStream } from '@/lib/api/use-recording-stream';
@@ -23,12 +25,17 @@ import { LogTail } from './log-tail';
 import { OutputsList } from './outputs-list';
 import { padState, PipelineTrace, type TraceStage } from './pipeline-trace';
 import { RecordingActions } from './recording-actions';
+import { ReelPicker } from './reel-picker';
 
 type ProcessingViewProps = {
   initial: RecordingProgressView;
   initialEvents: RecordingEventView[];
+  initialWorker: WorkerHealthView;
   outputs: ArtifactView[];
+  highlights: HighlightView[];
 };
+
+const ACTIVE_STATUSES = new Set(['QUEUED', 'PROCESSING', 'RENDERING']);
 
 const number = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
 // Date-only values are UTC midnight; format them in UTC so server and browser agree.
@@ -72,9 +79,19 @@ const useNow = (active: boolean) => {
   return now;
 };
 
-export const ProcessingView = ({ initial, initialEvents, outputs }: ProcessingViewProps) => {
+export const ProcessingView = ({
+  initial,
+  initialEvents,
+  initialWorker,
+  outputs,
+  highlights,
+}: ProcessingViewProps) => {
   const t = useTranslations();
-  const { view, events, status } = useRecordingStream(initial, initialEvents);
+  const { view, events, worker, status } = useRecordingStream(
+    initial,
+    initialEvents,
+    initialWorker,
+  );
   const router = useRouter();
   const lastStatus = useRef(view.status);
 
@@ -117,6 +134,20 @@ export const ProcessingView = ({ initial, initialEvents, outputs }: ProcessingVi
       : undefined;
 
   const attention = view.status === 'AWAITING_REVIEW' || view.status === 'FAILED';
+
+  // Why active work does not move: a silent worker always matters, a paused one only
+  // while nothing runs (a running stage finishes; only new stages wait).
+  const workerNotice = !ACTIVE_STATUSES.has(view.status)
+    ? null
+    : worker.state === 'silent' || worker.state === 'unknown'
+      ? t(`processing.worker.${worker.state}`)
+      : worker.state === 'paused' && !running
+        ? t('processing.worker.paused', {
+            reasons: worker.reasons
+              .map((reason) => t(`processing.worker.reasons.${reason}`))
+              .join(', '),
+          })
+        : null;
 
   return (
     <main
@@ -179,6 +210,11 @@ export const ProcessingView = ({ initial, initialEvents, outputs }: ProcessingVi
         <div className="order-1 flex min-w-0 flex-col gap-8 lg:order-2">
           <section aria-live="polite" className="flex flex-col gap-4">
             <h2 className="text-sm text-muted lowercase">{t('processing.current')}</h2>
+            {workerNotice ? (
+              <p className="max-w-[70ch] border border-amber px-4 py-3 text-sm text-amber">
+                {workerNotice}
+              </p>
+            ) : null}
             {running ? (
               <>
                 <p className="text-2xl font-medium tracking-[-0.04em] text-azure lowercase sm:text-3xl">
@@ -195,10 +231,16 @@ export const ProcessingView = ({ initial, initialEvents, outputs }: ProcessingVi
                   </span>
                 </p>
               </>
-            ) : (
+            ) : workerNotice ? null : (
               <p className="text-sm text-muted">{t('processing.nothingRunning')}</p>
             )}
           </section>
+
+          <ReelPicker
+            recordingId={view.id}
+            highlights={highlights}
+            editable={view.status === 'AWAITING_REVIEW'}
+          />
 
           <TerminalWindow
             label={t('processing.log')}

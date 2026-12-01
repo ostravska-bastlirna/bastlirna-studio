@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react';
 
-import type { RecordingEventView, RecordingProgressView } from '@studio/db';
+import type { RecordingEventView, RecordingProgressView, WorkerHealthView } from '@studio/db';
 
 export type StreamStatus = 'connecting' | 'live' | 'reconnecting';
 
 type StreamState = {
   view: RecordingProgressView;
   events: RecordingEventView[];
+  worker: WorkerHealthView;
   status: StreamStatus;
 };
 
@@ -18,10 +19,12 @@ const MAX_EVENTS = 200;
 export const useRecordingStream = (
   initial: RecordingProgressView,
   initialEvents: RecordingEventView[],
+  initialWorker: WorkerHealthView,
 ) => {
   const [state, setState] = useState<StreamState>({
     view: initial,
     events: initialEvents,
+    worker: initialWorker,
     status: 'connecting',
   });
 
@@ -57,8 +60,15 @@ export const useRecordingStream = (
       );
     };
 
+    const onWorker = (message: MessageEvent<string>) => {
+      const worker = JSON.parse(message.data) as WorkerHealthView;
+
+      setState((previous) => ({ ...previous, worker, status: 'live' }));
+    };
+
     source.addEventListener('snapshot', onSnapshot);
     source.addEventListener('log', onLog);
+    source.addEventListener('worker', onWorker);
     source.onopen = () => setState((previous) => ({ ...previous, status: 'live' }));
     source.onerror = () => setState((previous) => ({ ...previous, status: 'reconnecting' }));
 

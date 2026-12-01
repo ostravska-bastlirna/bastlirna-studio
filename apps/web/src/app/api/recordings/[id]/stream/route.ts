@@ -1,5 +1,5 @@
 import { ACCESS_HEADER, AccessDeniedError, verifyAccess } from '@/lib/auth/access';
-import { eventsAfter, findRecording, parseRecordingId } from '@/lib/data/recordings';
+import { eventsAfter, findRecording, parseRecordingId, workerHealth } from '@/lib/data/recordings';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,6 +41,7 @@ export const GET = async (request: Request, { params }: RouteContext) => {
   const stream = new ReadableStream<Uint8Array>({
     start: (controller) => {
       let lastSnapshot = '';
+      let lastWorker = '';
       let lastSent = Date.now();
       const started = Date.now();
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -75,6 +76,15 @@ export const GET = async (request: Request, { params }: RouteContext) => {
           if (snapshot !== lastSnapshot) {
             controller.enqueue(frame('snapshot', view));
             lastSnapshot = snapshot;
+            lastSent = Date.now();
+          }
+
+          const health = workerHealth();
+          const worker = JSON.stringify(health);
+
+          if (worker !== lastWorker) {
+            controller.enqueue(frame('worker', health));
+            lastWorker = worker;
             lastSent = Date.now();
           }
 

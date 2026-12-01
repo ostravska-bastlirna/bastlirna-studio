@@ -2,13 +2,21 @@
 
 import { revalidatePath } from 'next/cache';
 
-import { approveReview, InvalidTransitionError, requestCancel, retryFailed } from '@studio/db';
+import {
+  approveReview,
+  HighlightNotFoundError,
+  InvalidTransitionError,
+  NoReelsSelectedError,
+  requestCancel,
+  retryFailed,
+  setHighlightSelected,
+} from '@studio/db';
 
 import { requireViewer } from '@/lib/auth/viewer';
 import { writeDatabase } from '@/lib/data/database';
 import { parseRecordingId } from '@/lib/data/recordings';
 
-export type ActionResult = { error: 'invalid_state' | 'not_found' } | null;
+export type ActionResult = { error: 'invalid_state' | 'not_found' | 'no_reels_selected' } | null;
 
 const run = async (
   recordingId: string,
@@ -26,6 +34,14 @@ const run = async (
   } catch (error) {
     if (error instanceof InvalidTransitionError) {
       return { error: 'invalid_state' };
+    }
+
+    if (error instanceof NoReelsSelectedError) {
+      return { error: 'no_reels_selected' };
+    }
+
+    if (error instanceof HighlightNotFoundError) {
+      return { error: 'not_found' };
     }
 
     throw error;
@@ -52,3 +68,17 @@ export const approveAction = async (recordingId: string) =>
   run(recordingId, (id, actor) => {
     approveReview(writeDatabase(), id, actor);
   });
+
+const HIGHLIGHT_ID = /^H\d{2,6}$/;
+
+/** Review choice of one reel candidate; the reels stage renders the selected ones. */
+export const selectHighlightAction = async (
+  recordingId: string,
+  highlightId: string,
+  selected: boolean,
+) =>
+  HIGHLIGHT_ID.test(highlightId)
+    ? run(recordingId, (id, actor) => {
+        setHighlightSelected(writeDatabase(), id, highlightId, selected === true, actor);
+      })
+    : { error: 'not_found' as const };

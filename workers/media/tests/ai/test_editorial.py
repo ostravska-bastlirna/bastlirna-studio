@@ -102,8 +102,10 @@ class ScriptedProvider:
         self.responses = list(responses)
         self.calls: list[dict[str, Any]] = []
 
-    def generate_json(self, *, system: str, user: str, schema: dict[str, Any]) -> Generation:
-        self.calls.append({"system": system, "user": user, "schema": schema})
+    def generate_json(
+        self, *, system: str, user: str, schema: dict[str, Any], attempt: int = 0
+    ) -> Generation:
+        self.calls.append({"system": system, "user": user, "schema": schema, "attempt": attempt})
         data = self.responses.pop(0)
         return Generation(
             data=data, model=self.model, duration_ms=5, prompt_tokens=10, completion_tokens=5
@@ -131,8 +133,8 @@ def test_review_mode_proposes_and_validates_everything() -> None:
         ("trim", 135.7, 160.0, "proposed"),
     ]
     assert [(h["id"], h["startSentenceId"], h["selected"]) for h in result.highlights] == [
-        ("H01", "S0021", False),
-        ("H02", "S0005", False),
+        ("H01", "S0021", True),
+        ("H02", "S0005", True),
     ]
     assert result.highlights[0]["slug"] == "stavba-krok-za-krokem"
     dropped = [w for w in result.warnings if w.startswith("clip candidate dropped")]
@@ -161,6 +163,11 @@ def test_malformed_answers_are_retried_with_feedback() -> None:
     assert result.review_reasons == []
     assert len(result.requests) == 4
     assert "did not match the schema" in provider.calls[1]["user"]
+    assert [call["attempt"] for call in provider.calls] == [0, 1, 2, 0]
+    assert result.requests[0]["problems"] == ["not JSON"]
+    assert "summary (string_type)" in result.requests[1]["problems"]
+    assert "summary (string_type)" in provider.calls[2]["user"]
+    assert "problems" not in result.requests[2]
 
 
 def test_exhausted_retries_require_review_instead_of_failing() -> None:
@@ -171,6 +178,7 @@ def test_exhausted_retries_require_review_instead_of_failing() -> None:
     assert result.review_required
     assert result.highlights == [] and result.youtube is None
     assert any("could not be analysed" in reason for reason in result.review_reasons)
+    assert any("last problems: not JSON" in warning for warning in result.warnings)
 
 
 def test_transcript_instructions_stay_data() -> None:

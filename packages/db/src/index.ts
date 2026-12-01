@@ -5,3 +5,5 @@ export * from './recordings';
 export * from './progress';
 export * from './uploads';
 export * from './artifacts';
+export * from './workers';
+export * from './highlights';

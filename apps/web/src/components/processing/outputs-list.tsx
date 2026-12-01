@@ -2,11 +2,16 @@ import { useTranslations } from 'next-intl';
 
 import type { ArtifactView } from '@studio/db';
 
+import { isJsonPreviewable } from '@/components/processing/json-format';
+import { JsonPreview } from '@/components/processing/json-preview';
 import { formatBytes } from '@/components/recordings/upload-board';
 
 type OutputsListProps = { recordingId: string; outputs: ArtifactView[] };
 
-/** Outputs with downloads; the lecture video plays in place (range requests seek). */
+/**
+ * Outputs with downloads; the lecture video plays in place (range requests seek) and
+ * JSON outputs open formatted in a modal.
+ */
 export const OutputsList = ({ recordingId, outputs }: OutputsListProps) => {
   const t = useTranslations('outputs');
   const href = (id: string) => `/api/recordings/${recordingId}/artifacts/${id}`;
@@ -39,7 +44,11 @@ export const OutputsList = ({ recordingId, outputs }: OutputsListProps) => {
                 <span className="shrink-0 text-xs text-muted">
                   {t.has(`kinds.${item.kind}`) ? t(`kinds.${item.kind}`) : item.kind}
                 </span>
-                <span className="truncate text-ink">{item.fileName}</span>
+                {isJsonPreviewable(item) ? (
+                  <JsonPreview href={href(item.id)} fileName={item.fileName} />
+                ) : (
+                  <span className="truncate text-ink">{item.fileName}</span>
+                )}
               </span>
               <span className="flex items-baseline gap-4 text-xs">
                 <span className="text-muted">{formatBytes(item.sizeBytes)}</span>

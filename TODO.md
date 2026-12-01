@@ -445,6 +445,7 @@ pnpm --filter web test && pnpm --filter web test:e2e
 
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-30: Started. Review approval (`approveReview`, mirrors the worker's `approve_review`), outputs list with downloads and in-page lecture playback through a range-passing artifact route. Review editing (cuts, highlights, sync confirmation), archive filters and settings are still missing.
+- 2026-12-01: Reel selection in review. Reviewed recordings used to finish with zero reels: the AI preselected clips only in automatic mode and review could not select any. Now the AI preselects its best `REELS_COUNT` in both modes; the `previews` stage stores candidates in the new `highlights` table (migration 0004, worker `MIN_SCHEMA_VERSION` 4); review lists them with their previews and lets organizers toggle them (`setHighlightSelected`); approval is refused when reels are requested and none is selected; `reels` renders the stored selection and fails with `no_reels_selected` on an empty one; `highlights` fails with `no_highlights` when nothing survived validation. Not checked in a browser (another session's dev server held the folder); covered by db, component and worker tests. Adjusting clip times in review is still missing.
 
 ### TASK-016: Bastlírna branding for UI and video templates
 

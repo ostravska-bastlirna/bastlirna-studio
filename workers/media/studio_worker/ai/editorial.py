@@ -127,28 +127,41 @@ def _ask[Model: BaseModel](
 ) -> Model | None:
     schema = json_schema(model)
     prompt = user
+    problems: list[str] = []
     for attempt in range(retries + 1):
-        generation = provider.generate_json(system=system, user=prompt, schema=schema)
-        result.requests.append(
-            {
-                "purpose": purpose,
-                "attempt": attempt + 1,
-                "duration_ms": generation.duration_ms,
-                "prompt_tokens": generation.prompt_tokens,
-                "completion_tokens": generation.completion_tokens,
-            }
+        generation = provider.generate_json(
+            system=system, user=prompt, schema=schema, attempt=attempt
         )
-        try:
-            return model.model_validate(generation.data)
-        except ValidationError as error:
-            fields = sorted({".".join(str(p) for p in e["loc"]) or "root" for e in error.errors()})[
-                :10
-            ]
-            prompt = (
-                f"{user}\n\nYour previous answer did not match the schema (problems in: "
-                f"{', '.join(fields)}). Answer again with JSON only."
-            )
-    result.warnings.append(f"{purpose}: no valid answer after {retries + 1} attempts")
+        request: dict[str, Any] = {
+            "purpose": purpose,
+            "attempt": attempt + 1,
+            "duration_ms": generation.duration_ms,
+            "prompt_tokens": generation.prompt_tokens,
+            "completion_tokens": generation.completion_tokens,
+        }
+        result.requests.append(request)
+        if generation.data is None:
+            problems = ["not JSON"]
+        else:
+            try:
+                return model.model_validate(generation.data)
+            except ValidationError as error:
+                # Field paths and error types only: never the model's text or input values.
+                problems = sorted(
+                    {
+                        f"{'.'.join(str(p) for p in e['loc']) or 'root'} ({e['type']})"
+                        for e in error.errors()
+                    }
+                )[:10]
+        request["problems"] = problems
+        prompt = (
+            f"{user}\n\nYour previous answer did not match the schema (problems in: "
+            f"{', '.join(problems)}). Answer again with JSON only."
+        )
+    result.warnings.append(
+        f"{purpose}: no valid answer after {retries + 1} attempts "
+        f"(last problems: {', '.join(problems)})"
+    )
     return None
 
 
@@ -351,8 +364,8 @@ def _highlights(
                 "title": candidate.title.strip(),
                 "caption": candidate.why.strip()[:2200],
                 "keywords": [k.strip() for k in candidate.keywords if k.strip()][:10],
-                # Automatic mode publishes the best ones; review mode lets people choose.
-                "selected": inputs.automatic and rank < inputs.reels_count,
+                # The best ones are preselected in both modes; review lets people change it.
+                "selected": rank < inputs.reels_count,
             }
         )
 
