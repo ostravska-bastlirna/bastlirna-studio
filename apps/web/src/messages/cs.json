@@ -410,6 +410,9 @@
     "title": "výstupy",
     "empty": "Zatím žádné výstupy. Objeví se tady, až je zpracování uloží.",
     "download": "Stáhnout",
+    "close": "Zavřít",
+    "loading": "Načítám…",
+    "previewError": "Soubor se nepodařilo načíst. Zkus ho stáhnout.",
     "play": "Video přednášky",
     "kinds": {
       "lecture_video": "video přednášky",
