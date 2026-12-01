@@ -248,6 +248,14 @@
       "restarting": "Spojení viselo, navazuji od posledního uloženého místa.",
       "offline": "Zařízení je offline. Nahrávání čeká na síť.",
       "hidden": "Aplikace je na pozadí. Telefon může nahrávání zastavit, nech ji otevřenou."
+    },
+    "confirmRemove": {
+      "title": "Odebrat část {part}?",
+      "withData": "Už nahraných {sent} se ze serveru smaže a nejde to vrátit.",
+      "empty": "Část zmizí ze seznamu.",
+      "running": "Probíhající nahrávání se zastaví.",
+      "cancel": "Nechat",
+      "confirm": "Odebrat"
     }
   },
   "nav": {

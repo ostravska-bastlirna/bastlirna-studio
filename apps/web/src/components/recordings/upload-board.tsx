@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useTransition, type DragEvent } from 'react';
+import { useEffect, useId, useRef, useState, useTransition, type DragEvent } from 'react';
 
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
@@ -30,7 +30,7 @@ import {
 
 const VERIFY_POLL_MS = 1500;
 
-type Row = {
+export type Row = {
   key: string;
   role: UploadRole;
   part: number;
@@ -413,6 +413,65 @@ const RoleSlot = ({ role, rows, enabled, onFiles, onPause, onResume, onRemove }:
 
 type Translate = ReturnType<typeof useTranslations<'upload'>>;
 
+type ConfirmRemoveProps = { row: Row; onConfirm: () => void };
+
+/**
+ * Removing a part deletes what already reached the server and cannot be undone, so it
+ * asks first. Cancel has focus; Escape or a click on the backdrop keeps the part.
+ */
+export const ConfirmRemove = ({ row, onConfirm }: ConfirmRemoveProps) => {
+  const t = useTranslations('upload');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const running = row.state === 'uploading' || row.state === 'queued';
+
+  return (
+    <>
+      <Button tone="quiet" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+        {t('remove')}
+      </Button>
+      <dialog
+        ref={dialog}
+        aria-labelledby={titleId}
+        onClick={(event) => {
+          // A click on the backdrop lands on the dialog element itself.
+          if (event.target === event.currentTarget) {
+            event.currentTarget.close();
+          }
+        }}
+        className="m-auto w-[min(32rem,calc(100vw-2rem))] border border-amber bg-ground p-0 text-ink backdrop:bg-ground/80"
+      >
+        <div className="flex flex-col gap-4 px-4 py-4">
+          <h2 id={titleId} className="text-base font-medium">
+            {t('confirmRemove.title', { part: row.part })}
+          </h2>
+          <p className="text-sm text-muted">
+            {row.sent > 0
+              ? t('confirmRemove.withData', { sent: formatBytes(row.sent) })
+              : t('confirmRemove.empty')}
+            {running ? ` ${t('confirmRemove.running')}` : ''}
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Button tone="quiet" autoFocus onClick={() => dialog.current?.close()}>
+              {t('confirmRemove.cancel')}
+            </Button>
+            <Button
+              tone="quiet"
+              className="border-amber text-amber hover:border-amber hover:text-ink"
+              onClick={() => {
+                dialog.current?.close();
+                onConfirm();
+              }}
+            >
+              {t('confirmRemove.confirm')}
+            </Button>
+          </div>
+        </div>
+      </dialog>
+    </>
+  );
+};
+
 /** What a running upload is waiting for, in the organizer's words. */
 const noteText = (t: Translate, note: UploadNote) => {
   switch (note.kind) {
@@ -514,9 +573,7 @@ const UploadRow = ({ row, onPause, onResume, onRemove }: UploadRowProps) => {
           </Button>
         ) : null}
         {row.state !== 'verifying' ? (
-          <Button tone="quiet" onClick={() => onRemove(row)}>
-            {t('remove')}
-          </Button>
+          <ConfirmRemove row={row} onConfirm={() => onRemove(row)} />
         ) : null}
       </div>
     </li>
