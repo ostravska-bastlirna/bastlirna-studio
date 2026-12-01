@@ -76,6 +76,17 @@ def test_ollama_request_uses_schema_without_thinking_or_streaming(ollama: str) -
     assert [m["role"] for m in body["messages"]] == ["system", "user"]
     assert generation.data == {"ok": True}
     assert (generation.prompt_tokens, generation.completion_tokens) == (12, 3)
+    assert body["options"]["seed"] == 7
+
+
+def test_ollama_retries_change_the_seed(ollama: str) -> None:
+    _Handler.reply = {"model": "qwen3.5:4b", "message": {"content": "{}"}}
+    provider = OllamaProvider(_settings(ollama))
+
+    provider.generate_json(system="", user="", schema={}, attempt=2)
+
+    assert _Handler.received[-1]["body"]["options"]["seed"] == 9
+    assert provider.parameters()["seed"] == 7
 
 
 def test_malformed_content_is_returned_as_none(ollama: str) -> None:
