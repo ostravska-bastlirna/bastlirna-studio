@@ -29,6 +29,8 @@ RUN groupadd --gid 10010 studio \
 WORKDIR /app
 COPY --from=build --chown=studio:studio /repo/apps/web/.next/standalone ./
 COPY --from=build --chown=studio:studio /repo/apps/web/.next/static ./apps/web/.next/static
+# Standalone output leaves out public/ (PWA manifest, service worker, icons, offline page).
+COPY --from=build --chown=studio:studio /repo/apps/web/public ./apps/web/public
 USER studio
 EXPOSE 3200
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
