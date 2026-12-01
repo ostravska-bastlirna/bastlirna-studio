@@ -120,6 +120,31 @@ const seed = () => {
   ).run(review);
   db.prepare(`UPDATE recordings SET status = 'AWAITING_REVIEW' WHERE id = ?`).run(review);
   event(db, review, 'review', 'info', 'waiting for an organizer');
+  // Reel candidates as the previews stage stores them (no preview clips in the demo).
+  const candidates = [
+    ['Proč se tisk odlepuje od podložky', 'Tohle vám ušetří hodiny.', 312.4, 1],
+    ['Kalibrace za dvě minuty', 'Jeden šroubek, žádná věda.', 1288.0, 1],
+    ['Nejhorší filament, co jsem koupil', 'Levný není vždycky levný.', 2051.7, 0],
+  ] as const;
+
+  for (const [position, [title, hook, start, selected]] of candidates.entries()) {
+    db.prepare(
+      `INSERT INTO highlights (recording_id, id, position, slug, title, hook, start, "end",
+         selected, preview_key, updated_by, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?)`,
+    ).run(
+      review,
+      `H0${position + 1}`,
+      position,
+      `pasaz-${position + 1}`,
+      title,
+      hook,
+      start,
+      start + 42.5,
+      selected,
+      isoNow(),
+    );
+  }
 
   const failed = make('Homelab na Raspberry Pi', 'Eva Malá', 'single_video');
 

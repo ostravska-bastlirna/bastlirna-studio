@@ -133,8 +133,8 @@ def test_review_mode_proposes_and_validates_everything() -> None:
         ("trim", 135.7, 160.0, "proposed"),
     ]
     assert [(h["id"], h["startSentenceId"], h["selected"]) for h in result.highlights] == [
-        ("H01", "S0021", False),
-        ("H02", "S0005", False),
+        ("H01", "S0021", True),
+        ("H02", "S0005", True),
     ]
     assert result.highlights[0]["slug"] == "stavba-krok-za-krokem"
     dropped = [w for w in result.warnings if w.startswith("clip candidate dropped")]

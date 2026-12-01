@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 
 import { ProcessingView } from '@/components/processing/processing-view';
-import { listOutputs } from '@studio/db';
+import { listHighlights, listOutputs } from '@studio/db';
 
 import { requireViewer } from '@/lib/auth/viewer';
 import { readDatabase } from '@/lib/data/database';
@@ -29,6 +29,7 @@ const RecordingPage = async ({ params }: RecordingPageProps) => {
       initialEvents={recentEvents(id)}
       initialWorker={workerHealth()}
       outputs={listOutputs(readDatabase(), id)}
+      highlights={listHighlights(readDatabase(), id)}
     />
   );
 };

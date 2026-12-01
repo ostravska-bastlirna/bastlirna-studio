@@ -89,6 +89,10 @@ def highlights(ctx: StageContext, _services: StageServices) -> None:
         min_seconds=ctx.settings.reel_min_seconds,
         max_seconds=ctx.settings.reel_max_seconds,
     )
+    if not validated:
+        # Reels were requested but there is nothing to cut them from. Fail here, before
+        # review, instead of finishing the recording with zero reels.
+        raise _invalid("no_highlights", "no clip candidates for reels")
     read_manifest(ctx.workspace, "audio.json")  # the clean audio the reels will use must exist
     write_manifest(
         ctx.workspace, "highlights.validated.json", {"version": 1, "highlights": validated}

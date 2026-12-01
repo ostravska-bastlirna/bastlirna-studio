@@ -29,6 +29,14 @@ export class RecordingNotFoundError extends Error {
   }
 }
 
+/** Reels were requested, but no candidate is selected; approving would render none. */
+export class NoReelsSelectedError extends Error {
+  constructor(readonly recordingId: string) {
+    super(`Recording ${recordingId} has no highlight selected for reels`);
+    this.name = 'NoReelsSelectedError';
+  }
+}
+
 type RecordingRow = {
   id: string;
   status: RecordingStatus;
@@ -344,6 +352,20 @@ export const approveReview = (db: StudioDatabase, id: string, actor: string): St
 
       if (!review || review.status !== 'pending') {
         throw new InvalidTransitionError(row.status, 'RENDERING');
+      }
+
+      // The worker's reels stage would fail on an empty selection; stop it here instead.
+      const reels = db
+        .prepare(
+          `SELECT
+             EXISTS (SELECT 1 FROM stages WHERE recording_id = ? AND name = 'reels'
+                     AND status <> 'succeeded') AS pending,
+             EXISTS (SELECT 1 FROM highlights WHERE recording_id = ? AND selected = 1) AS chosen`,
+        )
+        .get(id, id) as { pending: number; chosen: number };
+
+      if (reels.pending === 1 && reels.chosen === 0) {
+        throw new NoReelsSelectedError(id);
       }
 
       const now = isoNow();

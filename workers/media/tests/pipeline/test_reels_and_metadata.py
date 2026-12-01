@@ -12,18 +12,21 @@ import pytest
 from PIL import ImageFont
 
 from studio_worker.contracts.state_machine import STAGE_NAMES
+from studio_worker.jobs.highlights import selected_ids, store_candidates
+from studio_worker.jobs.queue import Claim
 from studio_worker.pipeline.captions import build_captions
-from studio_worker.pipeline.editorial import validate_highlights
+from studio_worker.pipeline.editorial import highlights, validate_highlights
 from studio_worker.pipeline.metadata import build_cues, youtube_issues
+from studio_worker.pipeline.reels import reels
 from studio_worker.pipeline.registry import build_stages
 from studio_worker.pipeline.services import StageServices
 from studio_worker.pipeline.timeline import Segment
 from studio_worker.runtime.settings import WorkerSettings
-from studio_worker.runtime.stages import StageError
+from studio_worker.runtime.stages import StageContext, StageError
 from studio_worker.runtime.worker import Worker
 from studio_worker.storage.objects import sha256_file
 from studio_worker.storage.store import LocalObjectStore
-from tests.jobs.conftest import new_id
+from tests.jobs.conftest import add_recording, new_id
 from tests.media_fixtures import MediaFixtures
 from tests.pipeline.test_pipeline import PLANS, ROOMY, _create, _errors, _manifest, fake_transcriber
 
@@ -106,6 +109,13 @@ def test_reels_previews_check_metadata_and_persist(
     assert reel["max_caption_lines"] <= 2
     assert (workspace / recording / reel["path"]).exists()
 
+    stored = conn.execute(
+        "SELECT id, selected, preview_key FROM highlights WHERE recording_id = ? ORDER BY position",
+        (recording,),
+    ).fetchall()
+    assert [(row["id"], row["selected"]) for row in stored] == [("H01", 1), ("H02", 0)]
+    assert all(row["preview_key"].endswith(".mp4") for row in stored)
+
     previews = _manifest(workspace, recording, "previews.json")["previews"]
     assert [p["id"] for p in previews] == ["H01", "H02"]
     assert all((p["width"], p["height"]) == (540, 960) for p in previews)
@@ -170,6 +180,73 @@ def test_highlights_must_match_their_sentences() -> None:
         check(_highlight("H01", "S0003", "S0002", 41.0, 40.0, selected=True))
     with pytest.raises(StageError, match="lasts"):
         check(_highlight("H01", "S0002", "S0003", 3.2, 70.0, selected=True))
+
+
+def test_highlights_stage_fails_without_any_candidate(tmp_path: Path) -> None:
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "transcript.json").write_text(json.dumps(TRANSCRIPT))
+    (work / "highlights.json").write_text(json.dumps({"version": 1, "highlights": []}))
+    settings = WorkerSettings(
+        worker_id="t", database_path=tmp_path / "db.sqlite", workspace_dir=tmp_path
+    )
+    claim = Claim(
+        stage_id="s", recording_id="r", name="highlights", attempt=1, lease_expires_at="x"
+    )
+    ctx = StageContext(claim, settings, tmp_path, threading.Event(), lambda _p: None)
+    services = StageServices(store=LocalObjectStore(tmp_path / "store"), transcriber=lambda _r: [])
+
+    with pytest.raises(StageError) as raised:
+        highlights(ctx, services)
+
+    assert raised.value.code == "no_highlights"
+    assert raised.value.retryable is False
+    assert not (work / "highlights.validated.json").exists()
+
+
+def test_candidates_are_replaced_and_their_selection_read_back(
+    conn: sqlite3.Connection,
+) -> None:
+    recording, _ = add_recording(conn, ["previews"])
+    assert selected_ids(conn, recording) is None
+    first = _highlight("H01", "S0002", "S0002", 3.2, 40.0, selected=True)
+    second = _highlight("H02", "S0003", "S0003", 41.0, 70.0, selected=False)
+
+    store_candidates(conn, recording, [first, second], {"H01": "k1"})
+    assert selected_ids(conn, recording) == {"H01"}
+    store_candidates(conn, recording, [second], {})
+
+    rows = conn.execute("SELECT id FROM highlights WHERE recording_id = ?", (recording,))
+    assert [row["id"] for row in rows] == ["H02"]
+    assert selected_ids(conn, recording) == set()
+
+
+def test_reels_follow_the_review_selection_and_fail_without_one(
+    conn: sqlite3.Connection, db_path: Path, tmp_path: Path
+) -> None:
+    recording, stages = add_recording(conn, ["previews", "reels"])
+    workspace = tmp_path / "ws" / recording
+    (workspace / "work").mkdir(parents=True)
+    candidate = _highlight("H01", "S0002", "S0002", 3.2, 40.0, selected=True)
+    (workspace / "work" / "highlights.validated.json").write_text(
+        json.dumps({"version": 1, "highlights": [candidate]})
+    )
+    store_candidates(conn, recording, [candidate], {})
+    # An organizer deselected the AI's proposal in review.
+    conn.execute("UPDATE highlights SET selected = 0 WHERE recording_id = ?", (recording,))
+    settings = WorkerSettings(worker_id="t", database_path=db_path, workspace_dir=tmp_path / "ws")
+    claim = Claim(
+        stage_id=stages["reels"], recording_id=recording, name="reels", attempt=1,
+        lease_expires_at="x",
+    )  # fmt: skip
+    ctx = StageContext(claim, settings, workspace, threading.Event(), lambda _p: None)
+    services = StageServices(store=LocalObjectStore(tmp_path / "store"), transcriber=lambda _r: [])
+
+    with pytest.raises(StageError) as raised:
+        reels(ctx, services)
+
+    assert raised.value.code == "no_reels_selected"
+    assert raised.value.retryable is False
 
 
 def test_captions_keep_clitics_with_the_next_word_and_use_two_lines() -> None:

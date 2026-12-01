@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 
 import type {
   ArtifactView,
+  HighlightView,
   RecordingEventView,
   RecordingProgressView,
   StageProgressView,
@@ -24,12 +25,14 @@ import { LogTail } from './log-tail';
 import { OutputsList } from './outputs-list';
 import { padState, PipelineTrace, type TraceStage } from './pipeline-trace';
 import { RecordingActions } from './recording-actions';
+import { ReelPicker } from './reel-picker';
 
 type ProcessingViewProps = {
   initial: RecordingProgressView;
   initialEvents: RecordingEventView[];
   initialWorker: WorkerHealthView;
   outputs: ArtifactView[];
+  highlights: HighlightView[];
 };
 
 const ACTIVE_STATUSES = new Set(['QUEUED', 'PROCESSING', 'RENDERING']);
@@ -81,6 +84,7 @@ export const ProcessingView = ({
   initialEvents,
   initialWorker,
   outputs,
+  highlights,
 }: ProcessingViewProps) => {
   const t = useTranslations();
   const { view, events, worker, status } = useRecordingStream(
@@ -231,6 +235,12 @@ export const ProcessingView = ({
               <p className="text-sm text-muted">{t('processing.nothingRunning')}</p>
             )}
           </section>
+
+          <ReelPicker
+            recordingId={view.id}
+            highlights={highlights}
+            editable={view.status === 'AWAITING_REVIEW'}
+          />
 
           <TerminalWindow
             label={t('processing.log')}

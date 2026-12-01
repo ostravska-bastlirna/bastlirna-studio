@@ -403,8 +403,22 @@
     "working": "Pracuji…",
     "errors": {
       "invalid_state": "Stav nahrávky se mezitím změnil. Obnov stránku.",
-      "not_found": "Nahrávka neexistuje."
+      "not_found": "Nahrávka neexistuje.",
+      "no_reels_selected": "Vyber aspoň jednu pasáž na reel, jinak by se žádný nevyrenderoval."
     }
+  },
+  "reels": {
+    "title": "pasáže na reels",
+    "hint": "AI předvybrala nejlepší pasáže. Po schválení se vyrenderují jen vybrané.",
+    "locked": "Výběr jde měnit jen během kontroly.",
+    "selected": "vybráno",
+    "skipped": "nevybráno",
+    "select": "Vybrat",
+    "unselect": "Nevybírat",
+    "noPreview": "Náhled není k dispozici.",
+    "previewLabel": "Náhled pasáže {title}",
+    "count": "vybráno {selected} z {total}",
+    "changedBy": "poslední změna: {who}"
   },
   "outputs": {
     "title": "výstupy",

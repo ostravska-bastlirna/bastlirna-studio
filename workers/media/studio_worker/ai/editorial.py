@@ -364,8 +364,8 @@ def _highlights(
                 "title": candidate.title.strip(),
                 "caption": candidate.why.strip()[:2200],
                 "keywords": [k.strip() for k in candidate.keywords if k.strip()][:10],
-                # Automatic mode publishes the best ones; review mode lets people choose.
-                "selected": inputs.automatic and rank < inputs.reels_count,
+                # The best ones are preselected in both modes; review lets people change it.
+                "selected": rank < inputs.reels_count,
             }
         )
 

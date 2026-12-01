@@ -16,6 +16,8 @@ from typing import Any
 
 from PIL import Image, ImageDraw
 
+from studio_worker.jobs.db import connect
+from studio_worker.jobs.highlights import selected_ids, store_candidates
 from studio_worker.jobs.queue import Progress
 from studio_worker.pipeline.captions import BOX, TEXT, build_captions, load_font, render_caption
 from studio_worker.pipeline.composition import BACKGROUND
@@ -220,7 +222,23 @@ def _reel_sources(ctx: StageContext) -> list[tuple[str, Alignment]]:
 
 def _run(ctx: StageContext, services: StageServices, quality: Quality, only_selected: bool) -> None:
     candidates = read_manifest(ctx.workspace, "highlights.validated.json")["highlights"]
-    chosen = [h for h in candidates if h.get("selected")] if only_selected else candidates
+    if only_selected:
+        conn = connect(ctx.settings.database_path)
+        try:
+            chosen_ids = selected_ids(conn, ctx.claim.recording_id)
+        finally:
+            conn.close()
+        # Without stored candidates (older recordings) the AI proposal decides.
+        chosen = [
+            h
+            for h in candidates
+            if (h["id"] in chosen_ids if chosen_ids is not None else h.get("selected"))
+        ]
+    else:
+        chosen = candidates
+    if only_selected and not chosen:
+        # Reels were requested; finishing with none would look like a success.
+        raise StageError("no_reels_selected", "no highlight is selected for reels", retryable=False)
     transcript = json.loads(
         (work_dir(ctx.workspace) / "transcript.json").read_text(encoding="utf-8")
     )
@@ -241,6 +259,16 @@ def _run(ctx: StageContext, services: StageServices, quality: Quality, only_sele
         results.append(result)
         ctx.report_progress(Progress(completed=number, total=max(len(chosen), 1), unit="items"))
     write_manifest(ctx.workspace, f"{quality.folder}.json", {"version": 1, quality.folder: results})
+    if quality is PREVIEW:
+        # Review lists these candidates with their previews and lets people change the
+        # selection; the reels stage reads it back.
+        conn = connect(ctx.settings.database_path)
+        try:
+            store_candidates(
+                conn, ctx.claim.recording_id, chosen, {r["id"]: r["key"] for r in results}
+            )
+        finally:
+            conn.close()
 
 
 def previews(ctx: StageContext, services: StageServices) -> None:
