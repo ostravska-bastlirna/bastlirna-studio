@@ -1,10 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useTransition, type DragEvent } from 'react';
+import { useEffect, useRef, useState, useTransition, type DragEvent } from 'react';
 
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
-import { Upload, type DetailedError } from 'tus-js-client';
 
 import { ROLE_EXTENSIONS, type UploadRole } from '@studio/contracts';
 import type { UploadProblem, UploadView } from '@studio/db';
@@ -17,25 +16,19 @@ import {
 import { BlockProgress } from '@/components/ui/block-progress';
 import { Button } from '@/components/ui/button';
 
-import { errorCode, resumesAutomatically } from './upload-errors';
+import {
+  addUploads,
+  forgetUpload,
+  type LocalState,
+  type LocalUpload,
+  type UploadNote,
+  pauseUpload,
+  removeUpload,
+  resumeUpload,
+  useRecordingUploads,
+} from './upload-store';
 
-const CHUNK_BYTES = 50 * 1024 * 1024;
-// Reset after every chunk that gets through, so this only bounds one stalled chunk.
-const RETRY_DELAYS = [0, 1000, 3000, 5000, 10_000, 20_000, 30_000, 60_000, 60_000];
 const VERIFY_POLL_MS = 1500;
-
-type LocalState = 'queued' | 'uploading' | 'paused' | 'verifying' | 'failed';
-
-type LocalUpload = {
-  key: string;
-  role: UploadRole;
-  part: number;
-  file: File;
-  state: LocalState;
-  sent: number;
-  speed: number | null;
-  error: string | null;
-};
 
 type Row = {
   key: string;
@@ -48,6 +41,7 @@ type Row = {
   speed: number | null;
   reason: string | null;
   local: LocalUpload | null;
+  note: UploadNote | null;
   serverId: string | null;
 };
 
@@ -124,19 +118,10 @@ export const UploadBoard = ({
 }: UploadBoardProps) => {
   const t = useTranslations('upload');
   const router = useRouter();
-  const [local, setLocal] = useState<Record<string, LocalUpload>>({});
+  const local = useRecordingUploads(recordingId);
   const [submitState, setSubmitState] = useState<SubmitState>(null);
   const [submitting, startSubmit] = useTransition();
   const [notice, setNotice] = useState<string | null>(null);
-  const clients = useRef(new Map<string, Upload>());
-  const samples = useRef(new Map<string, { at: number; sent: number }>());
-
-  const update = useCallback((key: string, change: Partial<LocalUpload>) => {
-    setLocal((current) =>
-      current[key] ? { ...current, [key]: { ...current[key], ...change } } : current,
-    );
-  }, []);
-
   // A finished part is checked by the server (post-finish hook); refresh until it reports.
   const verifying = Object.values(local).some((item) => item.state === 'verifying');
 
@@ -152,162 +137,26 @@ export const UploadBoard = ({
 
   // Drop local entries the server has finished with.
   useEffect(() => {
-    setLocal((current) => {
-      const next = { ...current };
-      let changed = false;
+    for (const upload of uploads) {
+      const key = rowKey(upload.role, upload.part);
 
-      for (const upload of uploads) {
-        const key = rowKey(upload.role, upload.part);
-
-        if (next[key]?.state === 'verifying' && upload.status !== 'uploading') {
-          Reflect.deleteProperty(next, key);
-          clients.current.delete(key);
-          changed = true;
-        }
+      if (local[key]?.state === 'verifying' && upload.status !== 'uploading') {
+        forgetUpload(recordingId, key);
       }
-
-      return changed ? next : current;
-    });
-  }, [uploads]);
-
-  const active = Object.values(local).some(
-    (item) => item.state === 'uploading' || item.state === 'queued',
-  );
-
-  useEffect(() => {
-    if (!active) {
-      return undefined;
     }
+  }, [uploads, local, recordingId]);
 
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+  // A failed part may carry a server reason (rejection); fetch it.
+  const failedKeys = Object.values(local)
+    .filter((item) => item.state === 'failed')
+    .map((item) => item.key)
+    .join(',');
 
-    window.addEventListener('beforeunload', warn);
-
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [active]);
-
-  // Phones stop the network when the screen locks; keep it on while files are sent.
   useEffect(() => {
-    if (!active || !('wakeLock' in navigator)) {
-      return undefined;
+    if (failedKeys) {
+      router.refresh();
     }
-
-    let lock: WakeLockSentinel | null = null;
-    let released = false;
-    const acquire = () => {
-      if (document.visibilityState !== 'visible' || (lock && !lock.released)) {
-        return;
-      }
-
-      navigator.wakeLock
-        .request('screen')
-        .then((sentinel) => {
-          lock = sentinel;
-
-          if (released) {
-            void sentinel.release();
-          }
-        })
-        .catch(() => {
-          // Denied (battery saver, permissions policy): uploads still resume on return.
-        });
-    };
-
-    acquire();
-    document.addEventListener('visibilitychange', acquire);
-
-    return () => {
-      released = true;
-      document.removeEventListener('visibilitychange', acquire);
-      void lock?.release().catch(() => undefined);
-    };
-  }, [active]);
-
-  const start = useCallback(
-    (item: LocalUpload) => {
-      const upload = new Upload(item.file, {
-        endpoint: '/files/',
-        chunkSize: CHUNK_BYTES,
-        retryDelays: RETRY_DELAYS,
-        removeFingerprintOnSuccess: true,
-        metadata: {
-          recordingId,
-          role: item.role,
-          part: String(item.part),
-          filename: item.file.name,
-          filetype: item.file.type || 'application/octet-stream',
-        },
-        onProgress: (sent) => {
-          const now = performance.now();
-          const previous = samples.current.get(item.key);
-          const speed =
-            previous && now - previous.at > 0
-              ? ((sent - previous.sent) / (now - previous.at)) * 1000
-              : null;
-
-          if (!previous || now - previous.at > 1000) {
-            samples.current.set(item.key, { at: now, sent });
-          }
-
-          update(item.key, { sent, state: 'uploading', ...(speed === null ? {} : { speed }) });
-        },
-        onSuccess: () => {
-          update(item.key, { state: 'verifying', sent: item.file.size, speed: null });
-          router.refresh();
-        },
-        onError: (error) => {
-          update(item.key, { state: 'failed', error: errorCode(error), speed: null });
-          router.refresh();
-        },
-        onShouldRetry: (error) => {
-          const status = (error as DetailedError).originalResponse?.getStatus() ?? 0;
-
-          // Server rejections (4xx) do not get better by retrying; network errors do.
-          return status === 0 || status === 409 || status === 423 || status >= 500;
-        },
-      });
-
-      clients.current.set(item.key, upload);
-      update(item.key, { state: 'uploading', error: null });
-      void upload.findPreviousUploads().then((previous) => {
-        if (previous[0]) {
-          upload.resumeFromPreviousUpload(previous[0]);
-        }
-
-        upload.start();
-      });
-    },
-    [recordingId, router, update],
-  );
-
-  // A dropped connection resumes from tusd's offset once the page is back and online.
-  const localRef = useRef(local);
-
-  useEffect(() => {
-    localRef.current = local;
-  }, [local]);
-
-  useEffect(() => {
-    const resumeDropped = () => {
-      if (document.visibilityState !== 'visible' || !navigator.onLine) {
-        return;
-      }
-
-      for (const item of Object.values(localRef.current)) {
-        if (item.state === 'failed' && resumesAutomatically(item.error)) {
-          start(item);
-        }
-      }
-    };
-
-    document.addEventListener('visibilitychange', resumeDropped);
-    window.addEventListener('online', resumeDropped);
-
-    return () => {
-      document.removeEventListener('visibilitychange', resumeDropped);
-      window.removeEventListener('online', resumeDropped);
-    };
-  }, [start]);
+  }, [failedKeys, router]);
 
   const add = (role: UploadRole, files: File[]) => {
     setNotice(null);
@@ -346,6 +195,7 @@ export const UploadBoard = ({
     const assigned = assignParts(accepted, taken);
     const created = assigned.map(({ file, part }) => ({
       key: rowKey(role, part),
+      recordingId,
       role,
       part,
       file,
@@ -355,47 +205,13 @@ export const UploadBoard = ({
       error: null,
     }));
 
-    setLocal((current) => ({
-      ...current,
-      ...Object.fromEntries(created.map((item) => [item.key, item])),
-    }));
-    created.forEach(start);
-  };
-
-  const pause = (key: string) => {
-    void clients.current.get(key)?.abort();
-    update(key, { state: 'paused', speed: null });
-  };
-
-  const resume = (item: LocalUpload) => {
-    const client = clients.current.get(item.key);
-
-    if (client && item.state === 'paused') {
-      update(item.key, { state: 'uploading' });
-      client.start();
-    } else {
-      start(item);
-    }
+    addUploads(created);
   };
 
   const remove = async (row: Row) => {
-    const client = clients.current.get(row.key);
+    const terminated = await removeUpload(recordingId, row.key);
 
-    if (client) {
-      // Terminates the tus upload; the pre-terminate hook removes the part.
-      await client.abort(true).catch(() => undefined);
-      clients.current.delete(row.key);
-    }
-
-    setLocal((current) => {
-      const next = { ...current };
-
-      Reflect.deleteProperty(next, row.key);
-
-      return next;
-    });
-
-    if (row.serverId && !client) {
+    if (row.serverId && !terminated) {
       const result = await removeUploadAction(recordingId, row.serverId);
 
       if (result?.error) {
@@ -424,6 +240,7 @@ export const UploadBoard = ({
         speed: null,
         reason: upload.statusReason,
         local: null,
+        note: null,
         serverId: upload.id,
       });
     }
@@ -442,6 +259,7 @@ export const UploadBoard = ({
         speed: item.speed,
         reason: item.error,
         local: item,
+        note: item.note ?? null,
         serverId: server?.serverId ?? null,
       });
     }
@@ -476,8 +294,8 @@ export const UploadBoard = ({
           rows={rows(role)}
           enabled={enabled}
           onFiles={(files) => add(role, files)}
-          onPause={pause}
-          onResume={resume}
+          onPause={pauseUpload}
+          onResume={resumeUpload}
           onRemove={(row) => void remove(row)}
         />
       ))}
@@ -510,7 +328,7 @@ type RoleSlotProps = {
   rows: Row[];
   enabled: boolean;
   onFiles: (files: File[]) => void;
-  onPause: (key: string) => void;
+  onPause: (item: LocalUpload) => void;
   onResume: (item: LocalUpload) => void;
   onRemove: (row: Row) => void;
 };
@@ -593,9 +411,31 @@ const RoleSlot = ({ role, rows, enabled, onFiles, onPause, onResume, onRemove }:
   );
 };
 
+type Translate = ReturnType<typeof useTranslations<'upload'>>;
+
+/** What a running upload is waiting for, in the organizer's words. */
+const noteText = (t: Translate, note: UploadNote) => {
+  switch (note.kind) {
+    case 'retrying':
+      return t('notes.retrying', {
+        reason:
+          note.status > 0
+            ? t('notes.reasonStatus', { status: note.status })
+            : t('notes.reasonNetwork'),
+        attempt: note.attempt,
+        max: note.max,
+        seconds: Math.round(note.delayMs / 1000),
+      });
+    case 'stalled':
+      return t('notes.stalled', { seconds: Math.round(note.sinceMs / 1000) });
+    default:
+      return t(`notes.${note.kind}`);
+  }
+};
+
 type UploadRowProps = {
   row: Row;
-  onPause: (key: string) => void;
+  onPause: (item: LocalUpload) => void;
   onResume: (item: LocalUpload) => void;
   onRemove: (row: Row) => void;
 };
@@ -644,6 +484,12 @@ const UploadRow = ({ row, onPause, onResume, onRemove }: UploadRowProps) => {
         />
       )}
 
+      {row.note && (row.state === 'uploading' || row.state === 'queued') ? (
+        <p role="status" className="text-xs text-amber">
+          {noteText(t, row.note)}
+        </p>
+      ) : null}
+
       {!row.local && row.state === 'paused' ? (
         <p className="text-xs text-muted">{t('resumeHint')}</p>
       ) : null}
@@ -657,8 +503,8 @@ const UploadRow = ({ row, onPause, onResume, onRemove }: UploadRowProps) => {
       ) : null}
 
       <div className="flex flex-wrap gap-2">
-        {row.local && row.state === 'uploading' ? (
-          <Button tone="quiet" onClick={() => onPause(row.key)}>
+        {local && row.state === 'uploading' ? (
+          <Button tone="quiet" onClick={() => onPause(local)}>
             {t('pause')}
           </Button>
         ) : null}

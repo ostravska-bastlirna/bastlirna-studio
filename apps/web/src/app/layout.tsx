@@ -12,6 +12,7 @@ import { getMessages, getTranslations } from 'next-intl/server';
 import { SiteHeader } from '@/components/navigation/site-header';
 import { TabBar } from '@/components/navigation/tab-bar';
 import { ServiceWorker } from '@/components/pwa/service-worker';
+import { UploadKeeper } from '@/components/recordings/upload-keeper';
 import { LOCALE } from '@/i18n/request';
 
 export const generateMetadata = async (): Promise<Metadata> => {
@@ -54,6 +55,7 @@ const RootLayout = async ({ children }: RootLayoutProps) => {
           <SiteHeader />
           {children}
           <TabBar />
+          <UploadKeeper />
         </NextIntlClientProvider>
         <ServiceWorker />
       </body>

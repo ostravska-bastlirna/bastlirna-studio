@@ -235,7 +235,20 @@
     "submit": "Spustit zpracování",
     "submitting": "Spouštím…",
     "notConfigured": "Nahrávání není na tomhle serveru nastavené (chybí tusd nebo úložiště).",
-    "resumeHint": "Nahrávání se přerušilo. Vyber stejný soubor znovu a naváže tam, kde skončilo."
+    "resumeHint": "Nahrávání se přerušilo. Vyber stejný soubor znovu a naváže tam, kde skončilo.",
+    "indicator": {
+      "running": "nahrávání {percent} %",
+      "failed": "nahrávání selhalo"
+    },
+    "notes": {
+      "retrying": "Spojení selhalo ({reason}). Pokus {attempt} z {max} za {seconds} s.",
+      "reasonStatus": "server odpověděl {status}",
+      "reasonNetwork": "bez odpovědi serveru",
+      "stalled": "Žádný pokrok {seconds} s. Po minutě se spojení naváže znovu.",
+      "restarting": "Spojení viselo, navazuji od posledního uloženého místa.",
+      "offline": "Zařízení je offline. Nahrávání čeká na síť.",
+      "hidden": "Aplikace je na pozadí. Telefon může nahrávání zastavit, nech ji otevřenou."
+    }
   },
   "nav": {
     "home": "bastlírna_studio",

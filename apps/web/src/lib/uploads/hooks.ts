@@ -16,7 +16,11 @@ import {
   UploadRejectedError,
 } from '@studio/db';
 
+import { createLogger, errorName } from '@/lib/log';
+
 import { SIGNATURE_HEADER, VIEWER_HEADER, verifyViewer } from './signature';
+
+const log = createLogger('studio_web.upload_verify');
 
 /** The part of a tusd v2 HTTP hook request this app reads. */
 export type HookRequest = {
@@ -146,11 +150,14 @@ export const verifyUpload = async (
 
   let sizeBytes: number | null;
   let rejection: string | null = null;
+  const fields = { recording_id: upload.recordingId, role: upload.role, part: upload.part };
 
   try {
     sizeBytes = await deps.statObject(objectKey);
 
     if (sizeBytes === null) {
+      log.debug('upload not stored yet, checked again later', fields);
+
       return;
     }
 
@@ -159,12 +166,23 @@ export const verifyUpload = async (
     if (!family || family !== ROLE_EXTENSIONS[upload.role][upload.extension]) {
       rejection = 'unrecognized_format';
     }
-  } catch {
+  } catch (error) {
     // Storage unreachable: stays unfinished and is checked again on the next page load.
+    log.warn('upload check postponed: storage unreachable', {
+      ...fields,
+      error: errorName(error),
+    });
+
     return;
   }
 
   finishUpload(deps.db, { objectKey, sizeBytes, rejection });
+
+  if (rejection) {
+    log.warn(`upload rejected after check: ${rejection}`, { ...fields, size_bytes: sizeBytes });
+  } else {
+    log.info('upload finished and verified', { ...fields, size_bytes: sizeBytes });
+  }
 };
 
 const postFinish = async (request: HookRequest, deps: HookDependencies): Promise<HookResponse> => {
@@ -224,4 +242,31 @@ export const handleHook = async (
     default:
       return {};
   }
+};
+
+/**
+ * Loggable summary of a hook and its answer: IDs, sizes and the rejection code. The file
+ * name in the metadata stays out of the logs.
+ */
+export const hookLogFields = (request: HookRequest, response: HookResponse) => {
+  const upload = request.Event.Upload;
+  const metadata = upload.MetaData ?? {};
+  let code: string | undefined;
+
+  try {
+    code = (JSON.parse(response.HTTPResponse?.Body ?? '{}') as { code?: string }).code;
+  } catch {
+    code = undefined;
+  }
+
+  return {
+    hook: request.Type,
+    recording_id: metadata.recordingId,
+    role: metadata.role,
+    part: metadata.part ? Number(metadata.part) : undefined,
+    size_bytes: upload.Size ?? undefined,
+    offset: upload.Offset,
+    rejected: Boolean(response.RejectUpload || response.RejectTermination),
+    code,
+  };
 };

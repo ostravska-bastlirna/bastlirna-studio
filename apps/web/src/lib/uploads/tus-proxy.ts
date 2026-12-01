@@ -44,6 +44,8 @@ export const uploadPath = (segments: string[]): string | null => {
 
 type ForwardInput = {
   request: Request;
+  /** Request body to send instead of request.body (e.g. wrapped to count bytes). */
+  body?: ReadableStream<Uint8Array> | null;
   path: string;
   tusdUrl: string;
   secret: string;
@@ -51,7 +53,14 @@ type ForwardInput = {
 };
 
 /** Streams one tus request to tusd without buffering the body. */
-export const forwardToTusd = async ({ request, path, tusdUrl, secret, viewer }: ForwardInput) => {
+export const forwardToTusd = async ({
+  request,
+  body,
+  path,
+  tusdUrl,
+  secret,
+  viewer,
+}: ForwardInput) => {
   const headers = new Headers();
 
   for (const name of FORWARD_REQUEST) {
@@ -70,7 +79,7 @@ export const forwardToTusd = async ({ request, path, tusdUrl, secret, viewer }: 
   const upstream = await fetch(`${tusdUrl.replace(/\/$/, '')}/files/${path}`, {
     method: request.method,
     headers,
-    body: hasBody ? request.body : null,
+    body: hasBody ? (body ?? request.body) : null,
     signal: request.signal,
     redirect: 'manual',
     // Required by Node.js for streaming request bodies.

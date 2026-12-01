@@ -6,6 +6,8 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+import { UploadIndicator } from '@/components/recordings/upload-indicator';
+
 import { isCurrentPath, NAV_LINKS } from './nav-links';
 
 /** Wordmark and, from `sm` up, a menu that opens like a terminal listing of commands. */
@@ -58,25 +60,28 @@ export const SiteHeader = () => {
         <Link href="/" className="text-sm font-medium text-ink hover:text-azure">
           {t('home')}
         </Link>
-        <button
-          ref={button}
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((value) => !value)}
-          className="hidden items-center gap-3 border border-line sm:flex px-3 py-1.5 text-xs text-ink hover:border-azure hover:text-azure aria-expanded:border-azure aria-expanded:text-azure"
-        >
-          <span aria-hidden className="flex w-4 flex-col gap-[3px]">
-            <span
-              className={`h-px w-full bg-current ${open ? 'translate-y-[4px] rotate-45' : ''}`}
-            />
-            <span className={`h-px w-full bg-current ${open ? 'opacity-0' : ''}`} />
-            <span
-              className={`h-px w-full bg-current ${open ? '-translate-y-[4px] -rotate-45' : ''}`}
-            />
-          </span>
-          {open ? t('close') : t('open')}
-        </button>
+        <div className="flex items-center gap-4">
+          <UploadIndicator />
+          <button
+            ref={button}
+            type="button"
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={() => setOpen((value) => !value)}
+            className="hidden items-center gap-3 border border-line sm:flex px-3 py-1.5 text-xs text-ink hover:border-azure hover:text-azure aria-expanded:border-azure aria-expanded:text-azure"
+          >
+            <span aria-hidden className="flex w-4 flex-col gap-[3px]">
+              <span
+                className={`h-px w-full bg-current ${open ? 'translate-y-[4px] rotate-45' : ''}`}
+              />
+              <span className={`h-px w-full bg-current ${open ? 'opacity-0' : ''}`} />
+              <span
+                className={`h-px w-full bg-current ${open ? '-translate-y-[4px] -rotate-45' : ''}`}
+              />
+            </span>
+            {open ? t('close') : t('open')}
+          </button>
+        </div>
       </div>
 
       <nav
