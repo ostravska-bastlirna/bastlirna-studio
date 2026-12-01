@@ -37,6 +37,17 @@ describe('worker health', () => {
     dispose();
   });
 
+  it('explains a wait for the host scheduler', () => {
+    const { db, dispose } = createTestDatabase();
+
+    report(db, 'w1', 'paused', ['scheduler_busy'], '2026-11-30T22:33:00.000Z');
+    expect(getWorkerHealth(db, NOW)).toMatchObject({
+      state: 'paused',
+      reasons: ['scheduler_busy'],
+    });
+    dispose();
+  });
+
   it('is silent when every report is past its stale time', () => {
     const { db, dispose } = createTestDatabase();
 

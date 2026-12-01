@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import signal
 import sys
 import threading
@@ -14,6 +15,7 @@ from studio_worker.observability import init_observability, shutdown_observabili
 from studio_worker.pipeline.registry import build_stages
 from studio_worker.pipeline.services import StageServices
 from studio_worker.pipeline.transcript import faster_whisper_command
+from studio_worker.runtime.scheduler import SchedulerClient, SchedulerSettings
 from studio_worker.runtime.settings import WorkerSettings
 from studio_worker.runtime.worker import Worker
 from studio_worker.storage.config import StorageConfig
@@ -40,7 +42,17 @@ def main() -> int:
             llm=OllamaProvider(ai) if ai is not None else None,
             ai=ai,
         )
-        Worker(WorkerSettings.from_env(), stages=build_stages(services)).run(stop)
+        scheduler_settings = SchedulerSettings.from_env(os.environ)
+        if scheduler_settings is not None:
+            logging.getLogger("studio_worker").info(
+                "host scheduler lease enabled",
+                extra={"resource": scheduler_settings.resource},
+            )
+        Worker(
+            WorkerSettings.from_env(),
+            stages=build_stages(services),
+            scheduler=SchedulerClient(scheduler_settings) if scheduler_settings else None,
+        ).run(stop)
     finally:
         shutdown_observability()
     return 0

@@ -67,10 +67,22 @@ Interpolated into `docker-compose.yml` from the runtime env files:
 | `WHISPER_MODEL` | worker, whisper-models | default `large-v3-turbo` |
 | `WORKER_SENTRY_DSN` | worker | optional |
 | `WORKER_CPUS`, `FFMPEG_THREADS`, `WHISPER_THREADS`, `MIN_FREE_DISK_GB`, `WORKSPACE_MAX_GB`, `MAX_RECORDING_SECONDS` | worker | resource ceilings with defaults |
+| `STUDIO_WEB_LOG_LEVEL` | web | `info` (default) or `debug` for per-request upload logs |
+| `SCHEDULER_SERVICE_ID`, `SCHEDULER_TOKEN`, `SCHEDULER_LEASE_RESOURCE`, optional `SCHEDULER_URL`, `SCHEDULER_LEASE_TTL_SECONDS`, `SCHEDULER_NETWORK` | worker | only with `compose.scheduler.yaml`, see Host scheduler |
 
 `deploy/deploy.sh` refuses to release when the Access settings, the organizer list, the hook secret or the shared network are missing. A new variable needs to exist in the runtime env file before the release that uses it.
 
 Deploy workflow variables (GitHub repository or environment variables, not secrets): `STUDIO_DEPLOY_DIR`, `STUDIO_SOURCE`, `STUDIO_RELEASE_ENV_FILE`, optionally `STUDIO_COMPOSE_ARGS`. They point at the host Compose project that includes this repository's `docker-compose.yml`, the checkout it uses, and the file that holds `STUDIO_IMAGE_TAG`. That project must read `STUDIO_RELEASE_ENV_FILE` for interpolation (for example as a second `env_file` of its `include`), so a later redeploy of the whole host project keeps the released tag.
+
+## Host scheduler
+
+Optional. With `compose.scheduler.yaml` added to `STUDIO_COMPOSE_ARGS` (`-f docker-compose.yml -f compose.scheduler.yaml`), the worker takes an exclusive lease on a named resource from the host scheduler of watcher-agents (`apps/scheduler`, routes `/v1/services/<id>/leases/<resource>`) before each media stage, so a Studio stage never runs at the same time as another heavy job that uses the same resource, and those jobs wait for Studio.
+
+- **Prerequisite (owner of the scheduler, not this repository):** an identity entry in that scheduler's `SCHEDULER_IDENTITIES_JSON`, for example `{"id":"bastlirna-studio","token":"<32+ char secret>","leaseResources":["<RESOURCE>"]}`, and its external Docker network (default `watcher-scheduler`). Studio joins that network; it never creates or changes it.
+- **Runtime env:** `SCHEDULER_SERVICE_ID`, `SCHEDULER_TOKEN` (secret), `SCHEDULER_LEASE_RESOURCE` (the same name the other jobs use), optionally `SCHEDULER_URL` (default `http://watcher-scheduler:4070`), `SCHEDULER_LEASE_TTL_SECONDS` (default 300, renewed every third) and `SCHEDULER_NETWORK`.
+- **Behavior:** the worker asks only when a stage is waiting. Busy resource: the stage stays queued and the UI shows `scheduler_busy`; the worker log names the holder. Scheduler unreachable or refusing the credential: nothing starts (fail closed), the UI shows `scheduler_unavailable`. A lease the scheduler takes away mid-stage stops the stage and returns it to the queue without using an attempt. The lease is released after each stage, so other jobs can run between stages.
+- **Disable:** remove the override from `STUDIO_COMPOSE_ARGS` and redeploy; without `SCHEDULER_URL` the worker ignores the scheduler.
+- **Cooperative only:** the lease coordinates applications that ask for it; it does not limit processes that do not.
 
 ## Database migrations
 

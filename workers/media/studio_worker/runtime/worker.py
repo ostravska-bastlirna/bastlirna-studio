@@ -6,6 +6,7 @@ import logging
 import sqlite3
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -20,6 +21,7 @@ from studio_worker.jobs.queue import (
     claim_next,
     complete,
     fail,
+    has_runnable,
     heartbeat,
     mark_cancelled,
     note_review_reason,
@@ -29,6 +31,7 @@ from studio_worker.jobs.queue import (
 from studio_worker.jobs.status import report_worker, touch_worker
 from studio_worker.pipeline.gate import automatic_review_blockers
 from studio_worker.runtime.admission import Probes, check_admission
+from studio_worker.runtime.scheduler import SchedulerClient
 from studio_worker.runtime.settings import WorkerSettings
 from studio_worker.runtime.stages import (
     DEFAULT_STAGES,
@@ -63,14 +66,21 @@ def _fields(claim: Claim, **more: Any) -> dict[str, Any]:
 
 @dataclass
 class _Heartbeat:
-    """Extends the lease in its own thread and connection, also while Python code runs."""
+    """Extends the lease in its own thread and connection, also while Python code runs.
+
+    With a host scheduler it also renews the scheduler lease; when the scheduler takes it
+    away (`renew` returns False) the stage is cancelled and goes back to the queue.
+    """
 
     settings: WorkerSettings
     claim: Claim
     stop: threading.Event
+    renew: Callable[[], bool | None] | None = None
+    renew_seconds: float = 100.0
     cancel: threading.Event = field(default_factory=threading.Event)
     lease_lost: threading.Event = field(default_factory=threading.Event)
     shutdown: threading.Event = field(default_factory=threading.Event)
+    yielded: threading.Event = field(default_factory=threading.Event)
     done: threading.Event = field(default_factory=threading.Event)
     _progress: Progress | None = None
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -82,6 +92,7 @@ class _Heartbeat:
     def run(self) -> None:
         interval = self.settings.heartbeat_seconds
         next_beat = time.monotonic()
+        next_renew = time.monotonic() + self.renew_seconds
         conn = connect(self.settings.database_path)
         try:
             # Wake at least every second so shutdown is noticed quickly.
@@ -89,6 +100,14 @@ class _Heartbeat:
                 if self.stop.is_set() and not self.shutdown.is_set():
                     self.shutdown.set()
                     self.cancel.set()
+                if self.renew is not None and time.monotonic() >= next_renew:
+                    next_renew = time.monotonic() + self.renew_seconds
+                    if self.renew() is False and not self.yielded.is_set():
+                        log.warning(
+                            "scheduler lease lost, stopping the stage", extra=_fields(self.claim)
+                        )
+                        self.yielded.set()
+                        self.cancel.set()
                 if time.monotonic() < next_beat:
                     continue
                 next_beat = time.monotonic() + interval
@@ -126,10 +145,13 @@ class Worker:
         *,
         stages: StageRegistry = DEFAULT_STAGES,
         probes: Probes | None = None,
+        scheduler: SchedulerClient | None = None,
     ) -> None:
         self.settings = settings
         self.stages = stages
         self.probes = probes
+        self.scheduler = scheduler
+        self._busy_holder: str | None = None
         self._blocked_reasons: tuple[str, ...] = ()
         self._reported_codes: tuple[str, ...] | None = None
         self._reported_at = 0.0
@@ -152,29 +174,73 @@ class Worker:
         if recovered:
             log.warning("recovered stages with expired leases", extra={"count": recovered})
         admission = check_admission(self.settings, self.probes)
-        self._report_status(conn, admission.codes)
         if not admission.allowed:
-            if admission.reasons != self._blocked_reasons:
-                log.warning("admission paused", extra={"reasons": "; ".join(admission.reasons)})
-            self._blocked_reasons = admission.reasons
+            self._report_status(conn, admission.codes)
+            self._note_blocked(admission.reasons)
             return False
-        if self._blocked_reasons:
+        lease_id: str | None = None
+        if self.scheduler is not None:
+            # Ask the host scheduler only when there is work, not on every idle poll.
+            if not has_runnable(conn, max_concurrency=self.settings.max_concurrency):
+                self._report_status(conn, ())
+                self._note_blocked(())
+                return False
+            result = self.scheduler.acquire(holder=f"bastlirna-studio {self.settings.worker_id}")
+            if not result.granted:
+                code = result.code or "scheduler_unavailable"
+                self._report_status(conn, (code,))
+                self._note_scheduler_wait(code, result.held_by, result.expires_at)
+                return False
+            lease_id = result.lease_id
+        self._report_status(conn, ())
+        self._note_blocked(())
+        try:
+            claim = claim_next(
+                conn,
+                worker_id=self.settings.worker_id,
+                lease_seconds=self.settings.lease_seconds,
+                max_concurrency=self.settings.max_concurrency,
+            )
+            if claim is None:
+                return False
+            # One isolated Sentry scope per stage: its events carry the recording and stage tags.
+            with sentry_sdk.isolation_scope() as scope:
+                scope.set_tag("stage", claim.name)
+                scope.set_tag("recording_id", claim.recording_id)
+                self._execute(conn, claim, stop, lease_id)
+            return True
+        finally:
+            if lease_id is not None and self.scheduler is not None:
+                self.scheduler.release(lease_id)
+
+    def _note_blocked(self, reasons: tuple[str, ...]) -> None:
+        """Log host admission changes once, not on every poll."""
+        if reasons and reasons != self._blocked_reasons:
+            log.warning("admission paused", extra={"reasons": "; ".join(reasons)})
+        elif not reasons and (self._blocked_reasons or self._busy_holder):
             log.info("admission resumed")
-            self._blocked_reasons = ()
-        claim = claim_next(
-            conn,
-            worker_id=self.settings.worker_id,
-            lease_seconds=self.settings.lease_seconds,
-            max_concurrency=self.settings.max_concurrency,
-        )
-        if claim is None:
-            return False
-        # One isolated Sentry scope per stage: its events carry the recording and stage tags.
-        with sentry_sdk.isolation_scope() as scope:
-            scope.set_tag("stage", claim.name)
-            scope.set_tag("recording_id", claim.recording_id)
-            self._execute(conn, claim, stop)
-        return True
+        self._blocked_reasons = reasons
+        if not reasons:
+            self._busy_holder = None
+
+    def _note_scheduler_wait(self, code: str, held_by: str | None, expires_at: str | None) -> None:
+        """Log once per holder why queued work waits for the host scheduler."""
+        marker = f"{code}:{held_by}"
+        if marker == self._busy_holder:
+            return
+        self._busy_holder = marker
+        if code == "scheduler_busy":
+            log.info(
+                "waiting for the host scheduler: resource held by another job",
+                extra={
+                    "code": code,
+                    "resource": self.scheduler.settings.resource if self.scheduler else None,
+                    "held_by": held_by,
+                    "expires_at": expires_at,
+                },
+            )
+        else:
+            log.warning("waiting for the host scheduler: not reachable", extra={"code": code})
 
     def _report_status(self, conn: sqlite3.Connection, codes: tuple[str, ...]) -> None:
         """Tell the UI whether admission is open; on change, else at most every 30 s."""
@@ -194,8 +260,24 @@ class Worker:
         self._reported_codes = codes
         self._reported_at = time.monotonic()
 
-    def _execute(self, conn: sqlite3.Connection, claim: Claim, stop: threading.Event) -> None:
-        beat = _Heartbeat(self.settings, claim, stop)
+    def _execute(
+        self,
+        conn: sqlite3.Connection,
+        claim: Claim,
+        stop: threading.Event,
+        lease_id: str | None = None,
+    ) -> None:
+        scheduler = self.scheduler
+        if scheduler is not None and lease_id is not None:
+            beat = _Heartbeat(
+                self.settings,
+                claim,
+                stop,
+                renew=lambda: scheduler.renew(lease_id),
+                renew_seconds=scheduler.settings.renew_seconds,
+            )
+        else:
+            beat = _Heartbeat(self.settings, claim, stop)
         thread = threading.Thread(target=beat.run, name="heartbeat", daemon=True)
         thread.start()
         error: StageError | None = None
@@ -239,6 +321,17 @@ class Worker:
             if beat.shutdown.is_set():
                 release(conn, stage_id=claim.stage_id, worker_id=worker_id)
                 log.info("stage released for restart", extra=_fields(claim))
+                return
+            if beat.yielded.is_set():
+                release(
+                    conn,
+                    stage_id=claim.stage_id,
+                    worker_id=worker_id,
+                    reason="host scheduler lease lost",
+                )
+                log.warning(
+                    "stage returned to the queue: scheduler lease lost", extra=_fields(claim)
+                )
                 return
             if beat.cancel.is_set():
                 mark_cancelled(conn, stage_id=claim.stage_id, worker_id=worker_id)

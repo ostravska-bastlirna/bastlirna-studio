@@ -1,6 +1,15 @@
 import type { StudioDatabase } from './connection';
 
-export const ADMISSION_REASONS = ['low_disk', 'workspace_full', 'low_memory', 'high_load'] as const;
+export const ADMISSION_REASONS = [
+  'low_disk',
+  'workspace_full',
+  'low_memory',
+  'high_load',
+  // Host scheduler lease (watcher-agents): another heavy job holds the shared resource,
+  // or the scheduler does not answer.
+  'scheduler_busy',
+  'scheduler_unavailable',
+] as const;
 export type AdmissionReason = (typeof ADMISSION_REASONS)[number];
 
 /**

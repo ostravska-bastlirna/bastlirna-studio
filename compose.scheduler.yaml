@@ -1,0 +1,22 @@
+# Optional production override: the worker takes an exclusive resource lease from the
+# host scheduler (watcher-agents apps/scheduler) before every media stage, so Studio
+# never runs while another heavy job on the host does. See DEPLOY.md, "Host scheduler".
+#
+# Use with: docker compose -f docker-compose.yml -f compose.scheduler.yaml ...
+# (in the release: STUDIO_COMPOSE_ARGS). Joins the scheduler's external network only;
+# it never creates or changes it. The token is a runtime secret, never committed.
+services:
+  worker:
+    environment:
+      SCHEDULER_URL: ${SCHEDULER_URL:-http://watcher-scheduler:4070}
+      SCHEDULER_SERVICE_ID: ${SCHEDULER_SERVICE_ID:?Set SCHEDULER_SERVICE_ID}
+      SCHEDULER_TOKEN: ${SCHEDULER_TOKEN:?Set SCHEDULER_TOKEN}
+      SCHEDULER_LEASE_RESOURCE: ${SCHEDULER_LEASE_RESOURCE:?Set SCHEDULER_LEASE_RESOURCE}
+      SCHEDULER_LEASE_TTL_SECONDS: ${SCHEDULER_LEASE_TTL_SECONDS:-300}
+    networks:
+      scheduler: {}
+
+networks:
+  scheduler:
+    name: ${SCHEDULER_NETWORK:-watcher-scheduler}
+    external: true

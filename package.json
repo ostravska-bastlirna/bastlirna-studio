@@ -18,7 +18,7 @@
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm worker:lint && pnpm worker:test",
     "contracts:generate": "scripts/generate-contracts.sh",
     "contracts:check": "scripts/generate-contracts.sh && git diff --exit-code -- packages/contracts/schemas packages/contracts/fixtures packages/contracts/generated workers/media/studio_worker/contracts",
-    "compose:check": "S3_ACCESS_KEY_ID=placeholder S3_SECRET_ACCESS_KEY=placeholder S3_BUCKET=placeholder docker compose -f docker-compose.yml config --quiet && S3_ACCESS_KEY_ID=placeholder S3_SECRET_ACCESS_KEY=placeholder S3_BUCKET=placeholder docker compose -f docker-compose.yml -f compose.dev.yaml config --quiet && scripts/check-compose-limits.sh"
+    "compose:check": "S3_ACCESS_KEY_ID=placeholder S3_SECRET_ACCESS_KEY=placeholder S3_BUCKET=placeholder docker compose -f docker-compose.yml config --quiet && S3_ACCESS_KEY_ID=placeholder S3_SECRET_ACCESS_KEY=placeholder S3_BUCKET=placeholder docker compose -f docker-compose.yml -f compose.dev.yaml config --quiet && S3_ACCESS_KEY_ID=placeholder S3_SECRET_ACCESS_KEY=placeholder S3_BUCKET=placeholder SCHEDULER_SERVICE_ID=placeholder SCHEDULER_TOKEN=placeholder SCHEDULER_LEASE_RESOURCE=placeholder docker compose -f docker-compose.yml -f compose.scheduler.yaml config --quiet && scripts/check-compose-limits.sh"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,mjs,cjs}": [

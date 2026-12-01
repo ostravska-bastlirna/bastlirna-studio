@@ -132,6 +132,15 @@ LIMIT 1
 """  # noqa: S608 - placeholders only; no values are interpolated
 
 
+def has_runnable(conn: sqlite3.Connection, *, max_concurrency: int = 1) -> bool:
+    """Whether claim_next would find a stage now (read only, no transaction)."""
+    running = conn.execute("SELECT count(*) FROM stages WHERE status = 'running'").fetchone()[0]
+    if running >= max_concurrency:
+        return False
+    row = conn.execute(_CLAIM_QUERY, (*sorted(HUMAN_STAGES), *ACTIVE_RECORDING_STATUSES)).fetchone()
+    return row is not None
+
+
 def claim_next(
     conn: sqlite3.Connection,
     *,
@@ -316,9 +325,14 @@ def recover_expired(conn: sqlite3.Connection, *, now: datetime | None = None) ->
 
 
 def release(
-    conn: sqlite3.Connection, *, stage_id: str, worker_id: str, now: datetime | None = None
+    conn: sqlite3.Connection,
+    *,
+    stage_id: str,
+    worker_id: str,
+    reason: str = "worker shutdown",
+    now: datetime | None = None,
 ) -> None:
-    """Return a running stage to the queue during a graceful shutdown.
+    """Return a running stage to the queue (graceful shutdown, lost scheduler lease).
 
     The attempt is given back, because the stage did not fail; it simply has to run again.
     """
@@ -331,7 +345,7 @@ def release(
             "lease_owner = NULL, lease_expires_at = NULL, progress_json = NULL WHERE id = ?",
             (stage_id,),
         )
-        _event(conn, row["recording_id"], row["name"], "info", "released (worker shutdown)", moment)
+        _event(conn, row["recording_id"], row["name"], "info", f"released ({reason})", moment)
 
 
 def approve_review(

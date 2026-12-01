@@ -88,7 +88,9 @@
         "low_disk": "málo volného místa na disku",
         "workspace_full": "pracovní adresář je plný",
         "low_memory": "málo volné paměti",
-        "high_load": "server je přetížený"
+        "high_load": "server je přetížený",
+        "scheduler_busy": "na serveru běží jiná náročná úloha, Studio čeká, až skončí",
+        "scheduler_unavailable": "plánovač serveru neodpovídá"
       }
     }
   },

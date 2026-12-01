@@ -38,6 +38,10 @@ LOG_FIELDS = (
     "status",
     "reasons",
     "count",
+    "resource",
+    "held_by",
+    "expires_at",
+    "error",
 )
 # Environment variables whose values are scrubbed from every event and log.
 SECRET_VARIABLES = (
@@ -47,6 +51,7 @@ SECRET_VARIABLES = (
     "METRICS_TOKEN",
     "TUSD_HOOK_SECRET",
     "CF_ACCESS_AUD",
+    "SCHEDULER_TOKEN",
 )
 _SENSITIVE_KEY = re.compile(
     r"(?i)secret|token|password|passwd|authorization|cookie|api[_-]?key|dsn"
