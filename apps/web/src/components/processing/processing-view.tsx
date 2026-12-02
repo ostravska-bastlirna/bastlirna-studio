@@ -16,6 +16,7 @@ import type {
 } from '@studio/db';
 
 import { useRecordingStream } from '@/lib/api/use-recording-stream';
+import { DeleteRecording } from '@/components/recordings/delete-recording';
 import { BlockProgress } from '@/components/ui/block-progress';
 import { StatusLed } from '@/components/ui/status-led';
 import { TerminalWindow } from '@/components/ui/terminal-window';
@@ -191,6 +192,7 @@ export const ProcessingView = ({
           </p>
         ) : null}
         <RecordingActions recordingId={view.id} status={view.status} stages={view.stages} />
+        <DeleteRecording recordingId={view.id} title={view.talkTitle} returnToList />
         {failed ? (
           <p className="max-w-[70ch] border border-amber px-4 py-3 text-sm text-amber">
             {t('processing.failedHint', {

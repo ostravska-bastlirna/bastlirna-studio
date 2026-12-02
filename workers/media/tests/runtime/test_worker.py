@@ -295,3 +295,39 @@ def test_retention_runs_when_due_and_cleans_finished_workspaces(
     # Not again until the interval has passed.
     assert not worker.maybe_run_retention(conn, now=100.0 + settings.retention_interval_seconds - 1)
     assert worker.maybe_run_retention(conn, now=100.0 + settings.retention_interval_seconds)
+
+
+def test_deleting_a_recording_stops_its_running_command_without_recreating_jobs(
+    conn: sqlite3.Connection, db_path: Path, tmp_path: Path
+) -> None:
+    recording, _ = add_recording(conn, ["probe", "proxy"])
+    started = threading.Event()
+    stopped = threading.Event()
+
+    def running(ctx: StageContext) -> None:
+        started.set()
+        try:
+            _sleep_command(ctx)
+        finally:
+            stopped.set()
+
+    def delete_when_started() -> None:
+        if started.wait(5):
+            other = connect(db_path)
+            other.execute("DELETE FROM recordings WHERE id = ?", (recording,))
+            other.close()
+
+    worker = Worker(_settings(db_path, tmp_path), stages={"probe": running}, probes=ROOMY)
+    deleter = threading.Thread(target=delete_when_started)
+    deleter.start()
+    before = time.monotonic()
+    worker.run_once(conn, threading.Event())
+    deleter.join(timeout=5)
+
+    assert stopped.is_set()
+    assert time.monotonic() - before < 10
+    assert conn.execute("SELECT * FROM recordings WHERE id = ?", (recording,)).fetchall() == []
+    assert (
+        conn.execute("SELECT * FROM stages WHERE recording_id = ?", (recording,)).fetchall() == []
+    )
+    assert not worker.run_once(conn, threading.Event())

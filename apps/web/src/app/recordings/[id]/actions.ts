@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { stageNameSchema } from '@studio/contracts';
 import {
   approveReview,
+  deleteRecording,
   getRecording,
   HighlightNotFoundError,
   invalidateFrom,
@@ -116,3 +117,18 @@ export const selectHighlightAction = async (
         setHighlightSelected(writeDatabase(), id, highlightId, selected === true, actor);
       })
     : { error: 'not_found' as const };
+
+/** Removes the recording and jobs immediately; the worker cleans storage asynchronously. */
+export const deleteAction = async (recordingId: string): Promise<ActionResult> => {
+  await requireViewer();
+  const id = parseRecordingId(recordingId);
+
+  if (!id) {
+    return { error: 'not_found' };
+  }
+
+  deleteRecording(writeDatabase(), id);
+  revalidatePath('/');
+
+  return null;
+};

@@ -20,4 +20,9 @@ export const MIGRATIONS = [
     name: '0004_highlights.sql',
     sql: '-- Reel candidates shown in review. The worker writes them in the `previews` stage\n-- (validated against the transcript, AI\'s best ones preselected); organizers change\n-- `selected` while the recording awaits review; the `reels` stage renders the selected\n-- rows. `preview_key` is the object key of the half-size preview clip.\n\nCREATE TABLE highlights (\n  recording_id  TEXT NOT NULL REFERENCES recordings (id) ON DELETE CASCADE,\n  id            TEXT NOT NULL CHECK (id GLOB \'H[0-9][0-9]*\' AND length(id) <= 8),\n  position      INTEGER NOT NULL CHECK (position >= 0),\n  slug          TEXT NOT NULL CHECK (length(slug) BETWEEN 1 AND 80),\n  title         TEXT NOT NULL,\n  hook          TEXT NOT NULL,\n  start         REAL NOT NULL CHECK (start >= 0),\n  "end"         REAL NOT NULL CHECK ("end" > start),\n  selected      INTEGER NOT NULL CHECK (selected IN (0, 1)),\n  preview_key   TEXT,\n  updated_by    TEXT,\n  updated_at    TEXT NOT NULL,\n  PRIMARY KEY (recording_id, id)\n) STRICT;\n',
   },
+  {
+    version: 5,
+    name: '0005_recording_deletions.sql',
+    sql: "-- Durable storage cleanup requests survive the recording's cascading deletion.\n-- Wait beyond any running lease and allow in-flight tus requests to settle.\nCREATE TABLE recording_deletions (\n  recording_id TEXT PRIMARY KEY NOT NULL CHECK (length(recording_id) = 26),\n  cleanup_after TEXT NOT NULL\n) STRICT;\n",
+  },
 ] as const;

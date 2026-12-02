@@ -7,6 +7,7 @@ import {
   STALL_NOTICE_MS,
   STALL_RESTART_MS,
   startUpload,
+  stopRecordingUploads,
 } from '../upload-store';
 
 const created: { start: jest.Mock; abort: jest.Mock }[] = [];
@@ -89,4 +90,19 @@ describe('upload watchdog', () => {
 
     expect(created).toHaveLength(1);
   });
+});
+
+it('stops and forgets every upload of a deleted recording while keeping others', async () => {
+  const other = { ...item, recordingId: '01JD4M3K8Q2W5X7Y9Z0ABCDEFH' };
+  startUpload(item);
+  startUpload({ ...item, key: 'video-2', part: 2 });
+  startUpload(other);
+  await stopRecordingUploads(item.recordingId);
+  expect(Object.values(getEntries()).map((entry) => entry.recordingId)).toEqual([
+    other.recordingId,
+  ]);
+  expect(created.at(-3)?.abort).toHaveBeenCalled();
+  expect(created.at(-2)?.abort).toHaveBeenCalled();
+  expect(created.at(-1)?.abort).not.toHaveBeenCalled();
+  forgetUpload(other.recordingId, other.key);
 });

@@ -9,8 +9,8 @@ What it removes:
   waited longer than `failed_workspace_days` (their stages restart from the beginning).
 
 What it never touches: originals of uploaded parts (also of failed or incomplete jobs),
-anything referenced by an artifact, objects outside `originals/`, and database metadata
-(rows are only updated, never deleted).
+anything referenced by an artifact or objects outside `originals/`, except for explicit
+recording deletions: those remove the entire recording prefix after its grace period.
 """
 
 from __future__ import annotations
@@ -87,6 +87,7 @@ class _References:
     # Removed or replaced part key -> when it was removed.
     removed: dict[str, datetime]
     uploading: frozenset[str]
+    deleting: frozenset[str]
 
 
 def _references(conn: sqlite3.Connection) -> _References:
@@ -107,7 +108,10 @@ def _references(conn: sqlite3.Connection) -> _References:
     # A key that is both removed and kept (re-registered) stays.
     for key in keep:
         removed.pop(key, None)
-    return _References(frozenset(keep), removed, frozenset(uploading))
+    deleting = frozenset(
+        str(row[0]) for row in conn.execute("SELECT recording_id FROM recording_deletions")
+    )
+    return _References(frozenset(keep), removed, frozenset(uploading), deleting)
 
 
 def abandon_stale_uploads(conn: sqlite3.Connection, policy: RetentionPolicy, now: datetime) -> int:
@@ -139,33 +143,41 @@ def abandon_stale_uploads(conn: sqlite3.Connection, policy: RetentionPolicy, now
     return len(rows)
 
 
-def _list_originals(client: BucketClient, bucket: str) -> Iterator[dict[str, Any]]:
+def _list_originals(
+    client: BucketClient, bucket: str, prefix: str = "recordings/", *, all_areas: bool = False
+) -> Iterator[dict[str, Any]]:
     token: str | None = None
     while True:
-        kwargs: dict[str, Any] = {"Bucket": bucket, "Prefix": "recordings/"}
+        kwargs: dict[str, Any] = {"Bucket": bucket, "Prefix": prefix}
         if token:
             kwargs["ContinuationToken"] = token
         page = client.list_objects_v2(**kwargs)
         for item in page.get("Contents", []) or []:
-            if _ORIGINAL.match(str(item["Key"])):
+            if str(item["Key"]).startswith(prefix) and (
+                all_areas or _ORIGINAL.match(str(item["Key"]))
+            ):
                 yield item
         if not page.get("IsTruncated"):
             return
         token = page.get("NextContinuationToken")
 
 
-def _list_multipart(client: BucketClient, bucket: str) -> Iterator[dict[str, Any]]:
+def _list_multipart(
+    client: BucketClient, bucket: str, prefix: str = "recordings/", *, all_areas: bool = False
+) -> Iterator[dict[str, Any]]:
     key_marker: str | None = None
     upload_marker: str | None = None
     while True:
-        kwargs: dict[str, Any] = {"Bucket": bucket, "Prefix": "recordings/"}
+        kwargs: dict[str, Any] = {"Bucket": bucket, "Prefix": prefix}
         if key_marker:
             kwargs["KeyMarker"] = key_marker
         if upload_marker:
             kwargs["UploadIdMarker"] = upload_marker
         page = client.list_multipart_uploads(**kwargs)
         for item in page.get("Uploads", []) or []:
-            if _ORIGINAL.match(str(item["Key"])):
+            if str(item["Key"]).startswith(prefix) and (
+                all_areas or _ORIGINAL.match(str(item["Key"]))
+            ):
                 yield item
         if not page.get("IsTruncated"):
             return
@@ -176,6 +188,9 @@ def _list_multipart(client: BucketClient, bucket: str) -> Iterator[dict[str, Any
 def _expired(
     key: str, modified: datetime, refs: _References, policy: RetentionPolicy, now: datetime
 ) -> bool:
+    # Explicit deletion owns these prefixes, including the wait for in-flight work.
+    if key.split("/", 2)[1] in refs.deleting:
+        return False
     base = _base_key(key)
     if base in refs.keep:
         return False
@@ -274,6 +289,10 @@ def clean_workspaces(
         if running is not None:
             continue
         if row is None:
+            if conn.execute(
+                "SELECT 1 FROM recording_deletions WHERE recording_id = ?", (recording_id,)
+            ).fetchone():
+                continue
             modified = datetime.fromtimestamp(path.stat().st_mtime, tz=now.tzinfo)
             if modified > orphan_cutoff:
                 continue
@@ -287,6 +306,67 @@ def clean_workspaces(
             continue
         remove_recording_workspace(workspace_root, recording_id)
         report.removed_workspaces += 1
+
+
+def clean_deleted_recordings(
+    conn: sqlite3.Connection,
+    client: BucketClient,
+    bucket: str,
+    workspace_root: Path,
+    now: datetime,
+    report: RetentionReport,
+) -> None:
+    """Retry durable cleanup requests; never forget one after a partial storage failure."""
+    rows = conn.execute(
+        "SELECT recording_id FROM recording_deletions WHERE cleanup_after <= ?", (iso(now),)
+    ).fetchall()
+    for row in rows:
+        recording_id = str(row["recording_id"])
+        if not _WORKSPACE_NAME.fullmatch(recording_id):
+            report.errors.append("invalid_recording_id")
+            continue
+        # IDs cannot be reused, but protect an existing recording even with a corrupt request.
+        if conn.execute("SELECT 1 FROM recordings WHERE id = ?", (recording_id,)).fetchone():
+            report.errors.append("recording_still_exists")
+            continue
+        prefix = f"recordings/{recording_id}/"
+        try:
+            # Snapshot before mutating paginated listings so no page can be skipped.
+            uploads = list(_list_multipart(client, bucket, prefix, all_areas=True))
+            for upload in uploads:
+                client.abort_multipart_upload(
+                    Bucket=bucket, Key=upload["Key"], UploadId=upload["UploadId"]
+                )
+                report.aborted_multipart += 1
+            objects = list(_list_originals(client, bucket, prefix, all_areas=True))
+            failed = False
+            for start in range(0, len(objects), _DELETE_BATCH):
+                batch = objects[start : start + _DELETE_BATCH]
+                response = client.delete_objects(
+                    Bucket=bucket,
+                    Delete={"Objects": [{"Key": item["Key"]} for item in batch], "Quiet": True},
+                )
+                errors = {str(error.get("Key")) for error in response.get("Errors", []) or []}
+                if errors:
+                    failed = True
+                    report.errors.append("delete_failed")
+                for item in batch:
+                    if item["Key"] not in errors:
+                        report.deleted_objects += 1
+                        report.deleted_bytes += int(item.get("Size", 0))
+            if failed:
+                continue
+            remove_recording_workspace(workspace_root, recording_id)
+            with _immediate(conn):
+                conn.execute(
+                    "DELETE FROM recording_deletions WHERE recording_id = ?", (recording_id,)
+                )
+        except Exception as error:
+            report.errors.append(type(error).__name__)
+            log.warning(
+                "recording deletion cleanup failed",
+                extra={"recording_id": recording_id, "code": type(error).__name__},
+            )
 
 
 def run_retention(
@@ -304,6 +384,7 @@ def run_retention(
     report = RetentionReport()
     report.abandoned_uploads = abandon_stale_uploads(conn, policy, now)
     if client is not None and bucket:
+        clean_deleted_recordings(conn, client, bucket, workspace_root, now, report)
         try:
             clean_objects(conn, client, bucket, policy, now, report)
         # Storage outages must not stop the worker; the next pass tries again.
