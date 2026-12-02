@@ -14,6 +14,7 @@
     "test": "pnpm -r --if-present test",
     "prepare": "husky",
     "worker:lint": "cd workers/media && uv run ruff check . && uv run ruff format --check . && uv run mypy",
+    "test:e2e:full": "cd workers/media && uv run pytest tests/e2e",
     "worker:test": "cd workers/media && uv run pytest",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm worker:lint && pnpm worker:test",
     "contracts:generate": "scripts/generate-contracts.sh",

@@ -1,9 +1,9 @@
 # TODO: Bastlírna Studio MVP
 
 > Source plan: [PLAN.md](PLAN.md)
-> Last synced with plan and code: 2026-11-28
+> Last synced with plan and code: 2026-12-02
 
-Repository contains only planning documents. Target: the MVP in PLAN.md. Pipeline stages are implemented in our own Python (agent-cut is inspiration only). The Bastlírna brand manual is available in docs/brand.md; video branding is derived and needs approval on one sample (Q11).
+Target: the MVP in PLAN.md. Pipeline stages are implemented in our own Python (agent-cut is inspiration only). The Bastlírna brand manual is available in docs/brand.md; video branding is derived and needs approval on one sample (Q11).
 
 ## Open decisions
 
@@ -340,7 +340,7 @@ RUN_OLLAMA_TESTS=1 AI_PROVIDER=ollama OLLAMA_BASE_URL=... uv run pytest tests/ai
 
 ### TASK-012: Web app shell with Cloudflare Access authentication and authorization
 
-- **Status:** In progress
+- **Status:** Completed
 - **Plan:** [PLAN.md § Security considerations](PLAN.md#security-considerations)
 - **Depends on:** TASK-002
 - **Files:** `apps/web/`, `packages/db/src/progress.ts`, `packages/db/src/migrations.generated.ts`
@@ -349,7 +349,7 @@ Next.js 16, next-intl (`cs`), T3 Env, Tailwind 4 with brand tokens from docs/bra
 
 **Acceptance criteria:**
 
-- [ ] Sentry follows the complete agents-md Next.js boilerplate (client, Node.js, Edge, `onRequestError`, sanitizer, `sentryLogger`, `apiErrorResponse`, source maps) with Sentry Logs enabled; no replay or tracing (TASK-022).
+- [x] Sentry follows the complete agents-md Next.js boilerplate (client, Node.js, Edge, `onRequestError`, sanitizer, `sentryLogger`, `apiErrorResponse`, source maps) with Sentry Logs enabled; no replay or tracing (TASK-022).
 
 - [x] Requests without a valid Access JWT, with a wrong `aud`, or from a non-allowlisted email get 401/403 (test).
 
@@ -367,6 +367,7 @@ pnpm --filter web test && pnpm --filter web build
 - 2026-11-28: Unblocked: Q3 resolved as Cloudflare Zero Trust Access; next-auth replaced by Access JWT verification.
 - 2026-11-28: Added the Sentry boilerplate criterion (TASK-022).
 - 2026-11-29: Started. Next.js 16.4.6 app with brand tokens (Tailwind 4), self-hosted IBM Plex Mono, next-intl (cs), T3 Env, Cloudflare Access JWT verification in proxy.ts and in every page/route (dev bypass refused in production), migrations embedded for bundling. Processing screen approved by the owner as the visual direction, without the background grid. Open: Sentry boilerplate criterion, remaining screens.
+- 2026-12-02: Completed. agents-md Sentry boilerplate (client, Node.js, Edge, `onRequestError`, sanitizer, `sentryLogger`, `apiErrorResponse`, source maps behind `SENTRY_AUTH_TOKEN`) with Sentry Logs, no replay or tracing; tests for the sanitizer, response contract and log forwarding. Remaining screens are TASK-015.
 
 ### TASK-013: Recording creation and resumable upload via tusd
 
@@ -479,20 +480,20 @@ grep -rniE 'shadow|gradient|rounded-(sm|md|lg|xl|full)' apps/web/src branding ||
 
 ### TASK-017: Retention and storage management
 
-- **Status:** Pending
+- **Status:** Completed
 - **Plan:** [PLAN.md § Requirements](PLAN.md#requirements)
 - **Depends on:** TASK-005, TASK-006
-- **Files:** `workers/media/jobs/retention.py`, `apps/web/`
+- **Files:** `workers/media/studio_worker/jobs/retention.py`, `workers/media/studio_worker/runtime/worker.py`, `workers/media/studio_worker/runtime/settings.py`, `workers/media/tests/jobs/test_retention.py`, `DEPLOY.md`
 
 **Acceptance criteria:**
 
-- [ ] Originals of failed/incomplete jobs and final artifacts are never auto-deleted; metadata survives cleanup (tests).
-- [ ] Objects of removed or replaced upload parts (`uploads.status = 'removed'`) and abandoned tus uploads (`.info`, `.part`, open multipart uploads) are cleaned up.
+- [x] Originals of failed/incomplete jobs and final artifacts are never auto-deleted; metadata survives cleanup (tests).
+- [x] Objects of removed or replaced upload parts (`uploads.status = 'removed'`) and abandoned tus uploads (`.info`, `.part`, open multipart uploads) are cleaned up.
 
 **Verification:**
 
 ```bash
-cd workers/media && uv run pytest tests/retention
+cd workers/media && uv run pytest tests/jobs/test_retention.py
 ```
 
 **Notes:**
@@ -500,13 +501,14 @@ cd workers/media && uv run pytest tests/retention
 **History:**
 
 - 2026-11-28: Created from PLAN.md.
+- 2026-12-02: Completed. The worker runs a pass at start and hourly while idle: removed/replaced parts (with `.info`, `.part`, open multipart uploads) after 1 h, unknown objects under `originals/` after 24 h, parts stuck `uploading` for 14 days marked removed (recording still open), workspaces of completed/cancelled/unknown recordings, and of recordings failed for 14 days (finished stages back to pending, so a retry starts over). Tested with an in-memory bucket; not yet run against RustFS (Docker unavailable locally).
 
 ### TASK-018: End-to-end test from creation to restart-stable completion
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Testing strategy](PLAN.md#testing-strategy)
 - **Depends on:** TASK-009, TASK-010, TASK-011, TASK-015
-- **Files:** `tests/e2e/`
+- **Files:** `workers/media/tests/e2e/test_full_flow.py`, `packages/db/scripts/e2e-driver.ts`, `package.json`
 
 **Acceptance criteria:**
 
@@ -524,6 +526,7 @@ pnpm test:e2e:full
 
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Unblocked: Q1 resolved; depends on regular tasks only.
+- 2026-12-02: Started. `pnpm test:e2e:full` runs create → upload (pre-create, stored object, post-finish check) → submit twice → process → review gate → restarted worker waits → approve → render (duration = kept cut list + intro/outro, within two frames) → outputs listed and stored → restart → still completed, through the real packages/db functions and worker stages with a scripted LLM. Open: the browser (Playwright) and the tus interrupt/resume step against tusd.
 
 ### TASK-019: Production Compose, networking, deploy script and DEPLOY.md
 
@@ -540,7 +543,7 @@ pnpm test:e2e:full
 
 - [ ] Whisper models are provisioned without internet access from the worker (baked into the image or a one-shot download into a models volume); `WHISPER_OFFLINE=1` in production.
 
-- [ ] Pinned images, limits, PID limits, health checks, log rotation, non-root, only web on the external network (`docker compose config` + inspect script).
+- [ ] Pinned images, limits, PID limits, health checks, log rotation, non-root, only web and prometheus on the external network (`docker compose config` + inspect script).
 - [x] Only web and prometheus join the external network named by `STUDIO_SHARED_NETWORK`; Studio never creates or modifies it.
 - [ ] Deploy workflow follows the maintainer's existing conventions (release files copied locally on the runner host, runtime env files mode 0600 outside Git) and runs only on manual dispatch until approved.
 - [x] Backup, restore and rollback documented.
@@ -561,6 +564,7 @@ docker compose config --quiet && scripts/check-compose-limits.sh
 - 2026-11-28: Added the FFmpeg 7+ requirement from the render stage.
 - 2026-11-28: Added the IBM Plex Mono font requirement from the reels stage.
 - 2026-11-30: Started. Web (Next.js standalone, non-root, `/api/health`) and worker images (Debian 13: FFmpeg 7.1 with libass and `fonts-ibm-plex` asserted at build time; non-root; `studio_worker.health`), Compose services `web`, `worker` and one-shot `whisper-models` (profile `setup`, offline worker afterwards), `scripts/check-compose-limits.sh` in `pnpm compose:check`, `deploy/deploy.sh` (touches only Studio services, writes the release tag, rollback by SHA), manual `deploy.yml` and DEPLOY.md with backup, restore and rollback. Standalone web server smoke-tested locally (migrations, health, 401 without Access). Not yet verified: building the images (base images not pulled locally), a release on the host, the host project reading `STUDIO_RELEASE_ENV_FILE`.
+- 2026-12-02: Added the `prometheus` service (TASK-021) and web Sentry settings (build args, BuildKit secret for source maps, `WEB_SENTRY_DSN`); `deploy/deploy.sh` releases Prometheus only when configured. `pnpm compose:check` passes. Images still not built locally (Docker daemon unreachable), no release on the host.
 
 ### TASK-020: CI workflow ready for the owner-registered self-hosted runner
 
@@ -593,7 +597,7 @@ actionlint .github/workflows/ci.yml
 
 ### TASK-021: Health endpoints, metrics and dedicated Prometheus
 
-- **Status:** Pending
+- **Status:** In progress
 - **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
 - **Depends on:** TASK-004, TASK-012
 - **Files:** `apps/web/src/app/api/health/`, `apps/web/src/app/api/metrics/`, `infra/monitoring/prometheus.yml`, `docker-compose.yml`
@@ -602,7 +606,7 @@ Liveness, readiness and low-cardinality metrics in Prometheus text format. A pin
 
 **Acceptance criteria:**
 
-- [ ] Metrics contain no recording IDs, filenames or speaker names (test).
+- [x] Metrics contain no recording IDs, filenames or speaker names (test).
 - [ ] `promtool check config` passes; Prometheus has CPU and memory limits and `--storage.tsdb.retention.size`.
 
 **Verification:**
@@ -617,10 +621,11 @@ pnpm --filter web test -- metrics
 
 - 2026-11-28: Created from PLAN.md.
 - 2026-11-28: Scope extended with dedicated Prometheus (Q7).
+- 2026-12-02: Started. `/api/metrics` (bearer `METRICS_TOKEN`, 404 without it, skipped by proxy.ts) renders fixed-enum metrics from `collectMetrics` in packages/db: recordings and stages by status, stage wall time, uploads and stored bytes, oldest queued age, worker state and pause reasons. Compose `prometheus` v3.5.0 (pinned digest, 0.25 CPU, 384 MiB, 15 d / 1 GB retention, basic auth for Grafana). Open: `promtool check config` (needs Docker) and the Grafana datasource (another stack, documented in DEPLOY.md).
 
 ### TASK-022: Every component sends structured logs and errors to Sentry
 
-- **Status:** In progress
+- **Status:** Completed
 - **Plan:** [PLAN.md § Technical decisions and trade-offs](PLAN.md#technical-decisions-and-trade-offs)
 - **Depends on:** TASK-006
 - **Files:** `workers/media/studio_worker/observability.py`, `workers/media/studio_worker/runtime/worker.py`, `workers/media/studio_worker/__main__.py`, `workers/media/studio_worker/storage/init.py`, `workers/media/tests/test_observability.py`, `.env.example`
@@ -633,7 +638,7 @@ Sentry following the agents-md baseline (`boilerplate/sentry`): no PII, no traci
 - [x] Sentry is disabled without `SENTRY_DSN`; with it, INFO+ records become Sentry logs and ERROR records issues.
 - [x] Events contain no user, request, extra, breadcrumbs or stack-frame variables; secret env values are redacted in events, logs and stdout (tests with an in-memory transport).
 - [x] A permanent stage failure is one Sentry issue tagged with stage and recording, fingerprinted by stage and error code.
-- [ ] The web app sends errors and logs through the boilerplate `sentryLogger` (TASK-012).
+- [x] The web app sends errors and logs through the boilerplate `sentryLogger` (TASK-012).
 
 **Verification:**
 
@@ -646,6 +651,7 @@ cd workers/media && uv run pytest tests/test_observability.py
 **History:**
 
 - 2026-11-28: Created on request ("Sentry everywhere with logs"). Worker part implemented with sentry-sdk 2.75.0 (newest release older than two weeks); `data_collection` replaces the deprecated `send_default_pii`. Web part waits for TASK-012.
+- 2026-12-02: Web part done with @sentry/nextjs 11.13.0: `lib/log.ts` lines become Sentry Logs and `error` lines issues through `sentryLogger`; JSON API errors go through `apiErrorResponse`. Not yet seen in a real Sentry project.
 
 ### TASK-023: Persist stage uploads outputs to RustFS and registers artifacts
 

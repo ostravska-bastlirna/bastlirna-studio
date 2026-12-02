@@ -45,10 +45,11 @@ The worker build fails on purpose when FFmpeg is older than 7, has no libass, or
 | `rustfs` | pinned digest | 0.75 | 1 GiB | internal | private bucket, no console |
 | `upload` | tusd v2.10.1, pinned digest | 0.5 | 256 MiB | internal | reached only through the web app's `/files` |
 | `whisper-models` | Studio worker | 1 | 1 GiB | egress | profile `setup`, one-shot model download |
+| `prometheus` | v3.5.0, pinned digest | 0.25 | 384 MiB | internal, shared (external) | scrapes `web` `/api/metrics`; released only when configured (Monitoring) |
 
-Every service is read-only with `tmpfs` for `/tmp`, drops all capabilities, has `no-new-privileges`, a PID limit, no swap and rotated JSON logs. Only `web` joins the shared network named by `STUDIO_SHARED_NETWORK`; Studio never creates or changes it (`external: true`). No service publishes a host port in production. The `egress` network exists because the worker must reach Ollama on the host; restrict its outbound traffic on the host firewall if needed.
+Every service is read-only with `tmpfs` for `/tmp`, drops all capabilities, has `no-new-privileges`, a PID limit, no swap and rotated JSON logs. Only `web` and `prometheus` join the shared network named by `STUDIO_SHARED_NETWORK`; Studio never creates or changes it (`external: true`). No service publishes a host port in production. The `egress` network exists because the worker must reach Ollama on the host; restrict its outbound traffic on the host firewall if needed.
 
-Volumes: `bastlirna-studio-data` (SQLite, shared by web and worker, both UID 10010), `bastlirna-studio-workspace` (worker scratch, removed per recording), `bastlirna-studio-whisper-models`, `bastlirna-studio-rustfs-data`, `bastlirna-studio-rustfs-logs`, `bastlirna-studio-upload-tmp`.
+Volumes: `bastlirna-studio-data` (SQLite, shared by web and worker, both UID 10010), `bastlirna-studio-workspace` (worker scratch, removed per recording), `bastlirna-studio-whisper-models`, `bastlirna-studio-rustfs-data`, `bastlirna-studio-rustfs-logs`, `bastlirna-studio-upload-tmp`, `bastlirna-studio-prometheus-data`.
 
 ## Environment variables
 
@@ -66,13 +67,18 @@ Interpolated into `docker-compose.yml` from the runtime env files:
 | `AI_PROVIDER`, `AI_MODEL`, `OLLAMA_BASE_URL` | worker | default `ollama`, `qwen3.5:4b`, `http://host.docker.internal:11434` |
 | `WHISPER_MODEL` | worker, whisper-models | default `large-v3-turbo` |
 | `WORKER_SENTRY_DSN` | worker | optional |
+| `WEB_SENTRY_DSN` | web | optional; server-side errors and Sentry Logs of the web app |
+| `RETENTION_INTERVAL_SECONDS`, `RETENTION_ABANDONED_UPLOAD_DAYS`, `RETENTION_FAILED_WORKSPACE_DAYS` | worker | optional; default 3600 s, 14 days, 14 days (see Retention) |
 | `WORKER_CPUS`, `FFMPEG_THREADS`, `WHISPER_THREADS`, `MIN_FREE_DISK_GB`, `WORKSPACE_MAX_GB`, `MAX_RECORDING_SECONDS` | worker | resource ceilings with defaults |
+| `STUDIO_METRICS_TOKEN` | web, prometheus | at least 32 random characters; bearer token for `/api/metrics`, unset disables the endpoint and Prometheus |
+| `PROMETHEUS_GRAFANA_PASSWORD`, `PROMETHEUS_GRAFANA_PASSWORD_HASH` | prometheus | basic auth of user `grafana`; the hash is bcrypt (`htpasswd -nbBC 10 '' "$PASSWORD" \| tr -d ':\n'`), the plain value is used only by the health check |
+| `PROMETHEUS_RETENTION_TIME`, `PROMETHEUS_RETENTION_SIZE` | prometheus | default `15d` (D6), `1GB` |
 | `STUDIO_WEB_LOG_LEVEL` | web | `info` (default) or `debug` for per-request upload logs |
 | `SCHEDULER_SERVICE_ID`, `SCHEDULER_TOKEN`, `SCHEDULER_LEASE_RESOURCE`, optional `SCHEDULER_URL`, `SCHEDULER_LEASE_TTL_SECONDS`, `SCHEDULER_NETWORK` | worker | only with `compose.scheduler.yaml`, see Host scheduler |
 
 `deploy/deploy.sh` refuses to release when the Access settings, the organizer list, the hook secret or the shared network are missing. A new variable needs to exist in the runtime env file before the release that uses it.
 
-Deploy workflow variables (GitHub repository or environment variables, not secrets): `STUDIO_DEPLOY_DIR`, `STUDIO_SOURCE`, `STUDIO_RELEASE_ENV_FILE`, optionally `STUDIO_COMPOSE_ARGS`. They point at the host Compose project that includes this repository's `docker-compose.yml`, the checkout it uses, and the file that holds `STUDIO_IMAGE_TAG`. That project must read `STUDIO_RELEASE_ENV_FILE` for interpolation (for example as a second `env_file` of its `include`), so a later redeploy of the whole host project keeps the released tag.
+Deploy workflow variables (GitHub repository or environment variables, not secrets): `STUDIO_DEPLOY_DIR`, `STUDIO_SOURCE`, `STUDIO_RELEASE_ENV_FILE`, optionally `STUDIO_COMPOSE_ARGS`. Optional for the web image build: `STUDIO_WEB_SENTRY_PUBLIC_DSN` (browser errors, baked into the bundle), `SENTRY_ORG` and `STUDIO_WEB_SENTRY_PROJECT` with the secret `SENTRY_AUTH_TOKEN` (source-map upload; passed as a BuildKit secret, never stored in the image). They point at the host Compose project that includes this repository's `docker-compose.yml`, the checkout it uses, and the file that holds `STUDIO_IMAGE_TAG`. That project must read `STUDIO_RELEASE_ENV_FILE` for interpolation (for example as a second `env_file` of its `include`), so a later redeploy of the whole host project keeps the released tag.
 
 ## Host scheduler
 
@@ -118,8 +124,27 @@ Run it again only when `WHISPER_MODEL` changes. The worker itself has no interne
 
 ## Observability
 
-- Errors and logs: Sentry (worker today; web in TASK-022) and JSON logs in `docker compose logs`.
-- Metrics: Prometheus (TASK-021, not deployed yet).
+- Errors and logs: Sentry for web (`WEB_SENTRY_DSN`, browser DSN at build time) and worker (`WORKER_SENTRY_DSN`), plus JSON logs in `docker compose logs`. Web log lines become Sentry Logs and `error` lines Sentry issues.
+- Metrics: see Monitoring.
+
+## Monitoring
+
+`web` serves Prometheus text at `/api/metrics` with fixed-enum labels only (recording and stage status, stage name, upload role, worker state and pause reason); no IDs, file names or speaker names. Proxy.ts skips the path; the route requires `Authorization: Bearer $STUDIO_METRICS_TOKEN` and does not exist without it. The worker has no HTTP endpoint: its state, the queue and stored bytes are read from the shared database.
+
+`prometheus` (config `infra/monitoring/prometheus.yml`) scrapes it every 30 s on the internal network and keeps data for `PROMETHEUS_RETENTION_TIME` or `PROMETHEUS_RETENTION_SIZE`, whichever is hit first. `deploy/deploy.sh` releases it only when `STUDIO_METRICS_TOKEN` and `PROMETHEUS_GRAFANA_PASSWORD_HASH` are set.
+
+Grafana datasource (changes the Grafana stack, so done by the maintainer, not by this repository): type Prometheus, URL `http://bastlirna-studio-prometheus:9090`, basic auth user `grafana` with `PROMETHEUS_GRAFANA_PASSWORD`. Useful queries: `studio_recordings`, `studio_stages{status="failed"}`, `studio_worker_state`, `studio_oldest_queued_seconds`, `rate(studio_stage_succeeded_seconds_sum[1d]) / rate(studio_stage_succeeded_count[1d])`.
+
+## Retention
+
+The worker runs a retention pass right after start and then hourly while it has no stage to run (`workers/media/studio_worker/jobs/retention.py`). It:
+
+- deletes objects of removed or replaced upload parts (with tusd's `.info` and `.part` files) an hour after removal, and aborts their open multipart uploads,
+- deletes objects and multipart uploads under `originals/` that no upload row knows, once they are a day old,
+- marks parts still `uploading` after `RETENTION_ABANDONED_UPLOAD_DAYS` as removed (only while the recording still takes uploads); the organizer uploads them again,
+- removes local workspaces of completed, cancelled and unknown recordings, and of recordings failed for longer than `RETENTION_FAILED_WORKSPACE_DAYS`; such a recording's finished stages go back to pending, so a retry starts from the first stage.
+
+It never deletes originals of uploaded parts (also of failed or incomplete recordings), anything an artifact references, objects outside `originals/`, or database rows. Each pass logs one `retention pass finished` line with counts.
 
 ## Backup and restore
 
