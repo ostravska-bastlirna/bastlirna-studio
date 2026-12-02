@@ -11,7 +11,7 @@ import json
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from studio_worker.ai.settings import AISettings
@@ -28,6 +28,8 @@ class Generation:
     duration_ms: int
     prompt_tokens: int | None
     completion_tokens: int | None
+    problem: str | None = None
+    diagnostics: dict[str, Any] = field(default_factory=dict)
 
 
 class LLMProvider(Protocol):
@@ -54,6 +56,7 @@ class OllamaProvider:
             "temperature": self._settings.temperature,
             "num_ctx": self._settings.context_tokens,
             "seed": BASE_SEED,
+            "think": self._settings.think,
         }
 
     def generate_json(
@@ -62,11 +65,15 @@ class OllamaProvider:
         # The first attempt stays reproducible; retries change the seed, because the same
         # prompt with the same seed returns the same invalid answer again.
         options = {**self.parameters(), "seed": BASE_SEED + attempt}
+        think = options.pop("think")
+        # `format` constrains decoding, but does not tell the model the requested shape.
+        # Ground it in the prompt as well (Ollama structured-output guidance).
+        system = f"{system}\n\nRequired response JSON Schema:\n{json.dumps(schema)}"
         body = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "stream": False,
-            "think": False,
+            "think": think,
             "format": schema,
             "options": options,
         }
@@ -84,13 +91,37 @@ class OllamaProvider:
                 payload = json.loads(response.read().decode("utf-8"))
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
             raise AIProviderError(f"ollama request failed: {type(error).__name__}") from error
-        content = payload.get("message", {}).get("content", "")
-        try:
-            data = json.loads(content)
-        except json.JSONDecodeError:
-            data = None  # malformed output is handled by the caller's retry logic
+        if not isinstance(payload, dict) or not isinstance(payload.get("message"), dict):
+            raise AIProviderError("ollama returned an invalid response envelope")
+        content = payload["message"].get("content", "")
+        thinking = payload["message"].get("thinking", "")
+        reason = payload.get("done_reason")
+        # Only fixed codes and lengths: never persist content or reasoning, including
+        # unexpected server strings in done_reason. Thinking is never an answer fallback.
+        diagnostics = {
+            "done_reason": reason if reason in (None, "stop", "length") else "other",
+            "content_chars": len(content) if isinstance(content, str) else 0,
+            "thinking_chars": len(thinking) if isinstance(thinking, str) else 0,
+        }
+        data = None
+        problem = None
+        if reason == "length":
+            problem = "output token limit reached"
+        elif payload.get("done") is False:
+            problem = "incomplete response"
+        elif not isinstance(content, str):
+            problem = "invalid content type"
+        elif not content.strip():
+            problem = "empty content"
+        else:
+            try:
+                data = json.loads(content)
+            except json.JSONDecodeError:
+                problem = "not JSON"
         return Generation(
             data=data,
+            problem=problem,
+            diagnostics=diagnostics,
             model=str(payload.get("model") or self.model),
             duration_ms=int((time.monotonic() - started) * 1000),
             prompt_tokens=payload.get("prompt_eval_count"),

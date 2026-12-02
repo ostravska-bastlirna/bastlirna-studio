@@ -139,9 +139,11 @@ def _ask[Model: BaseModel](
             "prompt_tokens": generation.prompt_tokens,
             "completion_tokens": generation.completion_tokens,
         }
+        if generation.diagnostics:
+            request["diagnostics"] = generation.diagnostics
         result.requests.append(request)
-        if generation.data is None:
-            problems = ["not JSON"]
+        if generation.problem is not None or generation.data is None:
+            problems = [generation.problem or "not JSON"]
         else:
             try:
                 return model.model_validate(generation.data)
@@ -298,22 +300,25 @@ def run_editorial(inputs: EditorialInputs, provider: LLMProvider) -> EditorialRe
                 chapter_starts.append((chapter.sentence, chapter.title))
 
     labelled = [(f"C{n:02d}", c, s, e) for n, (c, s, e) in enumerate(candidates, start=1)]
-    plan = _ask(
-        provider,
-        FinalPlan,
-        system=system,
-        user=final_prompt(
-            result.summaries,
-            [
-                {"id": cid, "duration": round(e - s), "hook": c.hook, "title": c.title}
-                for cid, c, s, e in labelled
-            ],
-            [{"sentence": sid, "title": title} for sid, title in chapter_starts],
-        ),
-        purpose="final",
-        retries=inputs.max_retries,
-        result=result,
-    )
+    plan = None
+    # No final generation from empty evidence: it can only invent metadata.
+    if result.summaries:
+        plan = _ask(
+            provider,
+            FinalPlan,
+            system=system,
+            user=final_prompt(
+                result.summaries,
+                [
+                    {"id": cid, "duration": round(e - s), "hook": c.hook, "title": c.title}
+                    for cid, c, s, e in labelled
+                ],
+                [{"sentence": sid, "title": title} for sid, title in chapter_starts],
+            ),
+            purpose="final",
+            retries=inputs.max_retries,
+            result=result,
+        )
     if plan is None:
         result.review_reasons.append("title, description and ranking could not be generated")
 

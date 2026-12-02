@@ -207,6 +207,7 @@ def test_exhausted_retries_require_review_instead_of_failing() -> None:
 
     result = run_editorial(_inputs(chunk_chars=100_000), provider)
 
+    assert len(provider.calls) == 3  # no final call without any analysed transcript
     assert result.review_required
     assert result.highlights == [] and result.youtube is None
     assert any("could not be analysed" in reason for reason in result.review_reasons)

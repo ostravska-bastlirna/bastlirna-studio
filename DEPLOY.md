@@ -65,6 +65,7 @@ Interpolated into `docker-compose.yml` from the runtime env files:
 | `TUSD_HOOK_SECRET` | web | at least 32 random characters |
 | `MAX_UPLOAD_BYTES` | web, upload | default 50 GiB |
 | `AI_PROVIDER`, `AI_MODEL`, `OLLAMA_BASE_URL` | worker | default `ollama`, `qwen3.5:4b`, `http://host.docker.internal:11434` |
+| `AI_THINK` | worker | default `false`; explicit `true` enables thinking for model comparison/workaround; see [AI troubleshooting](docs/ai-troubleshooting.md) |
 | `WHISPER_MODEL` | worker, whisper-models | default `large-v3-turbo` |
 | `WORKER_SENTRY_DSN` | worker | optional |
 | `WEB_SENTRY_DSN` | web | optional; server-side errors and Sentry Logs of the web app |

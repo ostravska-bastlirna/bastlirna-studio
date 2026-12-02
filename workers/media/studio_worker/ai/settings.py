@@ -23,6 +23,7 @@ class AISettings:
     chunk_chars: int = 6000
     temperature: float = 0.2
     reels_count: int = 3
+    think: bool = False
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> AISettings | None:
@@ -49,8 +50,13 @@ class AISettings:
                 raise AISettingsError(f"{name} must be between {low:g} and {high:g}")
             return value
 
+        think = (source.get("AI_THINK") or "false").strip().lower()
+        if think not in {"true", "false"}:
+            raise AISettingsError("AI_THINK must be true or false")
+
         return cls(
             provider=provider,
+            think=think == "true",
             model=(source.get("AI_MODEL") or "qwen3.5:4b").strip(),
             base_url=base_url,
             request_timeout_seconds=number("AI_REQUEST_TIMEOUT_SECONDS", 300, 10, 1800),
