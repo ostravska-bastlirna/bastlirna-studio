@@ -11,16 +11,23 @@ import {
   type ActionResult,
   approveAction,
   cancelAction,
+  rerunFromAction,
   retryAction,
 } from '@/app/recordings/[id]/actions';
 import { Button } from '@/components/ui/button';
 
+import { type RerunStage, RerunFromStage } from './rerun-from-stage';
+
 const CANCELLABLE: RecordingStatus[] = ['QUEUED', 'PROCESSING', 'AWAITING_REVIEW', 'RENDERING'];
 
-type RecordingActionsProps = { recordingId: string; status: RecordingStatus };
+type RecordingActionsProps = {
+  recordingId: string;
+  status: RecordingStatus;
+  stages: RerunStage[];
+};
 
-/** Approve, retry and cancel; cancelling asks for confirmation on the page itself. */
-export const RecordingActions = ({ recordingId, status }: RecordingActionsProps) => {
+/** Approve, retry, rerun and cancel; cancelling asks for confirmation on the page itself. */
+export const RecordingActions = ({ recordingId, status, stages }: RecordingActionsProps) => {
   const t = useTranslations('actions');
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -65,6 +72,13 @@ export const RecordingActions = ({ recordingId, status }: RecordingActionsProps)
         <p className="text-xs text-muted">{t('approveHint')}</p>
       ) : null}
       {status === 'FAILED' ? <p className="text-xs text-muted">{t('retryHint')}</p> : null}
+      {status === 'FAILED' ? (
+        <RerunFromStage
+          stages={stages}
+          pending={pending}
+          onRerun={(stage) => act((id) => rerunFromAction(id, stage))}
+        />
+      ) : null}
       {confirming ? (
         <div
           role="alertdialog"

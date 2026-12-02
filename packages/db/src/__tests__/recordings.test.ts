@@ -131,6 +131,40 @@ describe('recording lifecycle', () => {
     expect(getRecording(ctx.db, id).revision).toBeGreaterThan(0);
   });
 
+  it('reruns a failed recording from an earlier finished stage', () => {
+    const { id } = createRecording(ctx.db, {
+      input: { ...validInput, outputs: ['lecture_video', 'reels'] },
+      createdBy: 'x',
+    });
+
+    startUpload(ctx.db, id);
+    submitForProcessing(ctx.db, id, SUBMIT);
+    ctx.db
+      .prepare(
+        `UPDATE stages SET status = 'succeeded', attempt = 1
+         WHERE recording_id = ? AND ordinal < (SELECT ordinal FROM stages WHERE recording_id = ? AND name = 'highlights')`,
+      )
+      .run(id, id);
+    // Highlights used up its attempts on the same bad input from ai_editorial.
+    ctx.db
+      .prepare(
+        `UPDATE stages SET status = 'failed', attempt = 2, max_attempts = 2,
+           error_json = '{"code":"no_highlights","message":"x"}'
+         WHERE recording_id = ? AND name = 'highlights'`,
+      )
+      .run(id);
+    ctx.db.prepare(`UPDATE recordings SET status = 'FAILED' WHERE id = ?`).run(id);
+
+    const recording = invalidateFrom(ctx.db, id, 'ai_editorial');
+    const byName = Object.fromEntries(listStages(ctx.db, id).map((stage) => [stage.name, stage]));
+
+    expect(recording.status).toBe('QUEUED');
+    expect(byName.transcript).toMatchObject({ status: 'succeeded', attempt: 1 });
+    expect(byName.ai_editorial).toMatchObject({ status: 'pending', attempt: 1, maxAttempts: 2 });
+    expect(byName.edit_plan).toMatchObject({ status: 'pending' });
+    expect(byName.highlights).toMatchObject({ status: 'pending', attempt: 2, maxAttempts: 3 });
+  });
+
   it('continues with the render phase after an organizer approves the review', () => {
     const { id } = createRecording(ctx.db, {
       input: { ...validInput, outputs: ['lecture_video'] },

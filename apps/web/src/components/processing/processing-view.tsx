@@ -190,7 +190,7 @@ export const ProcessingView = ({
             {view.statusReason ?? t('processing.waitingForYou')}
           </p>
         ) : null}
-        <RecordingActions recordingId={view.id} status={view.status} />
+        <RecordingActions recordingId={view.id} status={view.status} stages={view.stages} />
         {failed ? (
           <p className="max-w-[70ch] border border-amber px-4 py-3 text-sm text-amber">
             {t('processing.failedHint', {

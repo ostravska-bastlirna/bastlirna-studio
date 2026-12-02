@@ -2,10 +2,14 @@
 
 import { revalidatePath } from 'next/cache';
 
+import { stageNameSchema } from '@studio/contracts';
 import {
   approveReview,
+  getRecording,
   HighlightNotFoundError,
+  invalidateFrom,
   InvalidTransitionError,
+  listStages,
   NoReelsSelectedError,
   requestCancel,
   retryFailed,
@@ -63,6 +67,36 @@ export const retryAction = async (recordingId: string) =>
   run(recordingId, (id) => {
     retryFailed(writeDatabase(), id, { extraAttempts: 1 });
   });
+
+const RERUNNABLE = new Set(['succeeded', 'failed']);
+
+/**
+ * A failed recording runs again from the chosen finished stage: that stage and every
+ * later one are redone, earlier results are kept. Used when a retry alone would read
+ * the same bad input again (for example empty highlights from an older ai_editorial).
+ */
+export const rerunFromAction = async (recordingId: string, stageName: string) => {
+  const stage = stageNameSchema.safeParse(stageName);
+
+  if (!stage.success) {
+    return { error: 'not_found' as const };
+  }
+
+  return run(recordingId, (id) => {
+    const db = writeDatabase();
+
+    db.transaction(() => {
+      const { status } = getRecording(db, id);
+      const target = listStages(db, id).find((row) => row.name === stage.data);
+
+      if (status !== 'FAILED' || !target || !RERUNNABLE.has(target.status)) {
+        throw new InvalidTransitionError(status, 'QUEUED');
+      }
+
+      invalidateFrom(db, id, stage.data);
+    }).immediate();
+  });
+};
 
 export const approveAction = async (recordingId: string) =>
   run(recordingId, (id, actor) => {
