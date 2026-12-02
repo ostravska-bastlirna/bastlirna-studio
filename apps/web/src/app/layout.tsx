@@ -10,6 +10,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getMessages, getTranslations } from 'next-intl/server';
 
 import { SiteHeader } from '@/components/navigation/site-header';
+import { StatusBar } from '@/components/navigation/status-bar';
 import { TabBar } from '@/components/navigation/tab-bar';
 import { ServiceWorker } from '@/components/pwa/service-worker';
 import { UploadKeeper } from '@/components/recordings/upload-keeper';
@@ -52,6 +53,7 @@ const RootLayout = async ({ children }: RootLayoutProps) => {
           {t('skipToContent')}
         </a>
         <NextIntlClientProvider messages={await getMessages()}>
+          <StatusBar />
           <SiteHeader />
           {children}
           <TabBar />

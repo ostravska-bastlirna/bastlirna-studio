@@ -7,7 +7,12 @@ module.exports = {
     '^@/(.*)$': '<rootDir>/src/$1',
     '^server-only$': '<rootDir>/src/__mocks__/server-only.ts',
   },
+  // client-zip ships ESM only; ts-jest compiles it to CommonJS like our own sources.
+  transformIgnorePatterns: [
+    '/node_modules/(?!(\\.pnpm/client-zip@[^/]+/node_modules/)?client-zip/)',
+  ],
   transform: {
+    '/client-zip/.+\\.js$': ['ts-jest', { tsconfig: { allowJs: true, module: 'commonjs' } }],
     '^.+\\.tsx?$': [
       'ts-jest',
       {

@@ -38,11 +38,16 @@ def ffmpeg(
     ctx: StageContext, *args: str, log_name: str, threads: int | None = None
 ) -> CommandResult:
     count = str(threads or ctx.settings.ffmpeg_threads)
+    # Codec -threads does not constrain filter pools. In particular, each automatic
+    # scaler in a long PNG overlay chain otherwise uses the host CPU count, which
+    # can exhaust the container's thread/PID budget before the first frame.
     return ctx.run(
-        [tool("ffmpeg"), "-hide_banner", "-nostdin", "-nostats", "-y", "-threads", count, *args],
+        [tool("ffmpeg"), "-hide_banner", "-nostdin", "-nostats", "-y",
+         "-filter_threads", count, "-filter_complex_threads", count,
+         "-threads", count, *args],
         log_name=log_name,
         threads=threads,
-    )
+    )  # fmt: skip
 
 
 def probe(ctx: StageContext, path: Path, output: Path) -> dict[str, Any]:

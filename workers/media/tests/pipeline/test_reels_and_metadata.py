@@ -16,9 +16,11 @@ from studio_worker.jobs.highlights import selected_ids, store_candidates
 from studio_worker.jobs.queue import Claim
 from studio_worker.pipeline.captions import build_captions
 from studio_worker.pipeline.editorial import highlights, validate_highlights
+from studio_worker.pipeline.media import probe
 from studio_worker.pipeline.metadata import build_cues, youtube_issues
-from studio_worker.pipeline.reels import reels
+from studio_worker.pipeline.reels import FULL, PREVIEW, Quality, _render_reel, reels
 from studio_worker.pipeline.registry import build_stages
+from studio_worker.pipeline.render import Alignment
 from studio_worker.pipeline.services import StageServices
 from studio_worker.pipeline.timeline import Segment
 from studio_worker.runtime.settings import WorkerSettings
@@ -34,6 +36,44 @@ FULL_PLAN = [
     *PLANS["camera_mic_screen"], "highlights", "previews", "render", "reels", "check", "metadata",
     "persist",
 ]  # fmt: skip
+
+
+@pytest.mark.parametrize("quality", [PREVIEW, FULL], ids=["preview", "reel"])
+def test_renders_twenty_caption_overlays(
+    media: MediaFixtures, tmp_path: Path, fallback_font: None, quality: Quality
+) -> None:
+    ctx = StageContext(
+        Claim("s", "r", "previews", 1, "x"),
+        WorkerSettings(worker_id="t", database_path=tmp_path / "db.sqlite", workspace_dir=tmp_path),
+        tmp_path,
+        threading.Event(),
+        lambda _p: None,
+    )
+    transcript = {
+        "segments": [
+            {"words": [{"text": "Test.", "start": i / 20, "end": (i + 1) / 20} for i in range(20)]}
+        ]
+    }
+    highlight = _highlight("H01", "S0001", "S0020", 0, 1, selected=True)
+
+    result = _render_reel(
+        ctx,
+        highlight,
+        [("video", Alignment(media.single_video, 20, 0, 1))],
+        transcript,
+        media.microphone,
+        "Test",
+        quality,
+    )
+
+    assert result["captions"] == 20
+    output = tmp_path / result["path"]
+    info = probe(ctx, output, tmp_path / "probe.json")
+    video = next(s for s in info["streams"] if s["codec_type"] == "video")
+    audio = next(s for s in info["streams"] if s["codec_type"] == "audio")
+    assert (video["width"], video["height"]) == ((540, 960) if quality is PREVIEW else (1080, 1920))
+    assert int(video["nb_frames"]) == 30
+    assert audio["codec_name"] == "aac"
 
 
 def _highlight(
