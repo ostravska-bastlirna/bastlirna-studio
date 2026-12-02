@@ -8,33 +8,48 @@ Internal postproduction tool for Ostravská Bastlírna meetup recordings: upload
 
 From the upload to the outputs. The web app only stores data and shows progress; every media and AI step runs in the Python worker, one stage at a time, taken from the SQLite queue.
 
+The flow is split into three horizontal diagrams. All processing stages run in `workers/media`; review happens in the web app.
+
+**1. Upload and queue**
+
 ```mermaid
-flowchart TD
-    browser["Organizer's browser<br/>tus-js-client, resumable"] -->|"upload through the web app's /files proxy"| tusd["tusd"]
-    tusd --> s3[("RustFS<br/>S3 object storage")]
-    web["Next.js web app<br/>Cloudflare Access, organizer allowlist"] -->|"recording and stage plan"| db[("SQLite queue<br/>shared by web and worker")]
-    db --> ingest
-
-    subgraph worker["Python worker (workers/media)"]
-        ingest["ingest · join · probe · proxy<br/>FFmpeg, FFprobe"] --> audio["audio<br/>FFmpeg afftdn denoise, two-pass loudnorm"]
-        audio --> sync["sync<br/>NumPy: offset and clock drift of camera and screen"]
-        sync --> transcript["transcript<br/>faster-whisper"]
-        transcript --> ai["ai_editorial<br/>Ollama, local LLM: cuts, clips, chapters, YouTube texts"]
-        ai --> plan["edit_plan<br/>AI cuts plus pause shortening"]
-        plan --> highlights["highlights<br/>clip candidates validated against the transcript"]
-        highlights --> previews["previews<br/>half-size reels, FFmpeg plus Pillow subtitles"]
-    end
-
-    previews --> review{"review in the web app<br/>automatic mode skips it only when the gate finds no doubt"}
-    review --> layout["layout<br/>composition, confirmed sync"]
-    layout --> brand["brand<br/>intro, outro, lower third: Pillow plus FFmpeg"]
-    brand --> render["render<br/>FFmpeg per kept segment, concat: 1080p MP4 with chapters"]
-    render --> reels["reels<br/>FFmpeg 1080x1920, burned-in subtitles"]
-    reels --> check["check<br/>automatic quality gate"]
-    check --> metadata["metadata<br/>SRT, VTT, plain transcript, YouTube chapters"]
-    metadata --> persist["persist<br/>outputs with checksums"]
-    persist --> s3
+flowchart LR
+    browser["Organizer's browser<br/>resumable upload"] -->|"/files proxy"| tusd["tusd"]
+    tusd --> s3[("RustFS<br/>S3 storage")]
+    web["Next.js web app<br/>Cloudflare Access + allowlist"] -->|"recording + stage plan"| db[("SQLite queue")]
+    db --> worker["Python worker"]
 ```
+
+**2. Prepare and review**
+
+```mermaid
+flowchart LR
+    ingest["ingest · join<br/>probe · proxy"] --> audio["audio"]
+    audio --> sync["sync"]
+    sync --> transcript["transcript"]
+    transcript --> ai["ai_editorial"]
+    ai --> plan["edit_plan"]
+    plan --> highlights["highlights"]
+    highlights --> previews["previews"]
+    previews --> review{"Web review"}
+```
+
+Audio is denoised with `afftdn` and normalized with two-pass `loudnorm`. Sync corrects camera and screen offset and clock drift. The local LLM suggests cuts, clips, chapters and YouTube texts; the edit plan adds pause shortening. Highlight candidates are validated against the transcript, then rendered as half-size reel previews with subtitles. Automatic mode skips web review only when the gate finds no doubt.
+
+**3. Render and publish outputs**
+
+```mermaid
+flowchart LR
+    layout["layout"] --> brand["brand"]
+    brand --> render["render"]
+    render --> reels["reels"]
+    reels --> check["check"]
+    check --> metadata["metadata"]
+    metadata --> persist["persist"]
+    persist --> s3[("RustFS<br/>outputs + checksums")]
+```
+
+Layout uses the confirmed sync and composition; branding adds the intro, outro and lower third. The final render joins kept segments into a 1080p MP4 with chapters. Reels are 1080×1920 with burned-in subtitles. An automatic quality gate precedes metadata generation (SRT, VTT, plain transcript and YouTube chapters) and storage with checksums.
 
 Where the tools are used:
 

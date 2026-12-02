@@ -270,6 +270,39 @@
       "confirm": "Odebrat"
     }
   },
+  "statusBar": {
+    "label": "Stav zpracování",
+    "loading": "[..] načítám stav…",
+    "unavailable": "[?] stav teď nejde načíst",
+    "idle": "[ok] nic neběží ani nečeká",
+    "more": "Další stavy v přehledu nahrávek",
+    "tags": {
+      "failed": "[chyba]",
+      "waiting": "[ček]",
+      "running": "[>>]",
+      "review": "[ty]"
+    },
+    "kinds": {
+      "failed": "selhalo",
+      "waiting": "čeká",
+      "running": "běží",
+      "review": "čeká na tvou kontrolu"
+    },
+    "count": "{count, plural, one {# nahrávka} few {# nahrávky} other {# nahrávek}}",
+    "worker": {
+      "paused": "server: {reasons}",
+      "silent": "worker se přestal hlásit",
+      "unknown": "worker se ještě nehlásil"
+    },
+    "reasons": {
+      "low_disk": "málo místa",
+      "workspace_full": "plný pracovní adresář",
+      "low_memory": "málo paměti",
+      "high_load": "přetížení",
+      "scheduler_busy": "běží jiná náročná úloha",
+      "scheduler_unavailable": "plánovač neodpovídá"
+    }
+  },
   "nav": {
     "home": "bastlírna_studio",
     "open": "menu",
@@ -472,6 +505,10 @@
     "title": "výstupy",
     "empty": "Zatím žádné výstupy. Objeví se tady, až je zpracování uloží.",
     "download": "Stáhnout",
+    "downloadAll": "Stáhnout vše (ZIP)",
+    "copy": "Kopírovat",
+    "copied": "Zkopírováno",
+    "copyFailed": "Kopírování selhalo",
     "close": "Zavřít",
     "loading": "Načítám…",
     "previewError": "Soubor se nepodařilo načíst. Zkus ho stáhnout.",

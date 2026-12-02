@@ -55,7 +55,7 @@ export const SiteHeader = () => {
   }, [open]);
 
   return (
-    <header className="relative z-20 border-b border-line pt-[env(safe-area-inset-top)]">
+    <header className="relative z-20 border-b border-line">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-8">
         <Link href="/" className="text-sm font-medium text-ink hover:text-azure">
           {t('home')}

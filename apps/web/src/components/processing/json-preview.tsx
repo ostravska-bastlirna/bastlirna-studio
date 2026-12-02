@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { formatJson } from '@/components/processing/json-format';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,22 @@ export const JsonPreview = ({ href, fileName }: JsonPreviewProps) => {
   const t = useTranslations('outputs');
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<PreviewState>({ status: 'idle' });
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'copyFailed'>('idle');
+  const resetTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyState('copied');
+    } catch {
+      setCopyState('copyFailed');
+    }
+
+    clearTimeout(resetTimer.current);
+    resetTimer.current = setTimeout(() => setCopyState('idle'), 2000);
+  };
+
+  useEffect(() => () => clearTimeout(resetTimer.current), []);
 
   const open = async () => {
     dialogRef.current?.showModal();
@@ -67,6 +83,18 @@ export const JsonPreview = ({ href, fileName }: JsonPreviewProps) => {
           <header className="flex items-center justify-between gap-4 border-b border-line px-4 py-3">
             <span className="truncate text-sm">{fileName}</span>
             <span className="flex shrink-0 items-center gap-4 text-xs">
+              {state.status === 'ready' ? (
+                <button
+                  type="button"
+                  onClick={() => void copy(state.text)}
+                  className="text-azure hover:text-azure-bright"
+                >
+                  {copyState === 'idle' ? t('copy') : t(copyState)}
+                </button>
+              ) : null}
+              <span className="sr-only" role="status">
+                {copyState === 'idle' ? '' : t(copyState)}
+              </span>
               <a href={`${href}?download`} className="text-azure hover:text-azure-bright">
                 {t('download')}
               </a>

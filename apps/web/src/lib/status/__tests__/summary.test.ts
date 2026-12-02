@@ -1,0 +1,132 @@
+import type { RecordingStatus, StageName, StageStatus } from '@studio/contracts';
+import type { RecordingProgressView, WorkerHealthView } from '@studio/db';
+
+import { summarizeStatus } from '../summary';
+
+const READY: WorkerHealthView = { state: 'ready', reasons: [], seenAt: '2026-12-02T10:00:00Z' };
+
+const recording = (
+  id: string,
+  status: RecordingStatus,
+  stages: [StageName, StageStatus][] = [],
+): RecordingProgressView => ({
+  id,
+  status,
+  statusReason: null,
+  talkTitle: `talk ${id}`,
+  speakerName: 'speaker',
+  eventName: 'event',
+  eventDate: '2026-12-01',
+  profile: 'standard' as RecordingProgressView['profile'],
+  mode: 'full',
+  updatedAt: '2026-12-02T10:00:00Z',
+  revision: 1,
+  stages: stages.map(([name, stageStatus]) => ({
+    name,
+    status: stageStatus,
+    attempt: 1,
+    maxAttempts: 3,
+    progress: null,
+    errorCode: null,
+    startedAt: null,
+    finishedAt: null,
+    heartbeatAt: null,
+  })),
+});
+
+describe('summarizeStatus', () => {
+  it('is empty when nothing runs, waits or failed', () => {
+    expect(summarizeStatus([recording('a', 'COMPLETED'), recording('b', 'DRAFT')], READY)).toEqual({
+      segments: [],
+      worker: null,
+    });
+  });
+
+  it('reports a failed recording by its failed stage, not the pending ones after it', () => {
+    const summary = summarizeStatus(
+      [
+        recording('a', 'FAILED', [
+          ['transcript', 'succeeded'],
+          ['highlights', 'failed'],
+          ['previews', 'pending'],
+        ]),
+      ],
+      READY,
+    );
+
+    expect(summary.segments).toEqual([
+      { kind: 'failed', items: [{ id: 'a', title: 'talk a', stage: 'highlights' }] },
+    ]);
+  });
+
+  it('separates running work from work that waits for a stage to start', () => {
+    const summary = summarizeStatus(
+      [
+        recording('run', 'PROCESSING', [
+          ['probe', 'succeeded'],
+          ['transcript', 'running'],
+        ]),
+        recording('queued', 'QUEUED', [['ingest', 'pending']]),
+        recording('between', 'PROCESSING', [
+          ['probe', 'succeeded'],
+          ['proxy', 'pending'],
+        ]),
+      ],
+      READY,
+    );
+
+    expect(summary.segments).toEqual([
+      {
+        kind: 'waiting',
+        items: [
+          { id: 'queued', title: 'talk queued', stage: null },
+          { id: 'between', title: 'talk between', stage: null },
+        ],
+      },
+      { kind: 'running', items: [{ id: 'run', title: 'talk run', stage: 'transcript' }] },
+    ]);
+    expect(summary.worker).toBeNull();
+  });
+
+  it('orders segments by urgency', () => {
+    const summary = summarizeStatus(
+      [
+        recording('r', 'AWAITING_REVIEW'),
+        recording('p', 'RENDERING', [['render', 'running']]),
+        recording('f', 'FAILED'),
+        recording('q', 'QUEUED'),
+      ],
+      READY,
+    );
+
+    expect(summary.segments.map((segment) => segment.kind)).toEqual([
+      'failed',
+      'waiting',
+      'running',
+      'review',
+    ]);
+  });
+
+  it('explains a wait with the worker pause reasons, such as the scheduler lease', () => {
+    const summary = summarizeStatus([recording('q', 'QUEUED')], {
+      state: 'paused',
+      reasons: ['scheduler_busy'],
+      seenAt: '2026-12-02T10:00:00Z',
+    });
+
+    expect(summary.worker).toEqual({ state: 'paused', reasons: ['scheduler_busy'] });
+  });
+
+  it('reports a silent worker only when something waits for it', () => {
+    const silent: WorkerHealthView = { state: 'silent', reasons: [], seenAt: null };
+
+    expect(summarizeStatus([recording('q', 'QUEUED')], silent).worker).toEqual({
+      state: 'silent',
+      reasons: [],
+    });
+    expect(summarizeStatus([recording('c', 'COMPLETED')], silent).worker).toBeNull();
+    expect(
+      summarizeStatus([recording('p', 'PROCESSING', [['render', 'running']])], silent).worker,
+    ).toBeNull();
+  });
+});

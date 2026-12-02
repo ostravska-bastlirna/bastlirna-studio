@@ -19,9 +19,19 @@ export const OutputsList = ({ recordingId, outputs }: OutputsListProps) => {
 
   return (
     <section className="flex flex-col gap-4" aria-labelledby="outputs-title">
-      <h2 id="outputs-title" className="text-sm text-muted lowercase">
-        {t('title')}
-      </h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="outputs-title" className="text-sm text-muted lowercase">
+          {t('title')}
+        </h2>
+        {outputs.length > 1 ? (
+          <a
+            href={`/api/recordings/${recordingId}/artifacts/archive`}
+            className="text-xs text-azure hover:text-azure-bright"
+          >
+            {t('downloadAll')}
+          </a>
+        ) : null}
+      </div>
       {lecture ? (
         <video
           controls
