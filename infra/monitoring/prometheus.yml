@@ -11,6 +11,7 @@ scrape_configs:
     metrics_path: /api/metrics
     authorization:
       type: Bearer
-      credentials_file: /run/secrets/studio_metrics_token
+      # Written from STUDIO_METRICS_TOKEN at container start (docker-compose.yml).
+      credentials_file: /tmp/metrics-token
     static_configs:
       - targets: ['bastlirna-studio-web:3200']

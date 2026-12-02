@@ -45,6 +45,12 @@ for name, service in config["services"].items():
         fail("health check missing")
     if service.get("ports") :
         fail("publishes host ports (only the dev override may, on loopback)")
+    # Compose cannot create secrets from the environment in a read-only container.
+    if service.get("read_only") and service.get("secrets"):
+        env_secrets = {k for k, v in config.get("secrets", {}).items() if "environment" in v}
+        used = {item["source"] if isinstance(item, dict) else item for item in service["secrets"]}
+        if used & env_secrets:
+            fail("read-only service uses a secret from the environment (only file secrets work)")
     networks = set(service.get("networks", {}))
     if "shared" in networks and name not in SHARED:
         fail("joins the shared network")

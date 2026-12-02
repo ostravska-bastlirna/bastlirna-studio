@@ -142,7 +142,7 @@ services:
       # Server-side errors and logs; the browser DSN is baked in at build time.
       SENTRY_DSN: ${WEB_SENTRY_DSN:-}
       NEXT_PUBLIC_SENTRY_ENVIRONMENT: production
-      # Bearer token Prometheus sends to /api/metrics (same value as the secret below).
+      # Bearer token Prometheus sends to /api/metrics (the prometheus service gets the same).
       METRICS_TOKEN: ${STUDIO_METRICS_TOKEN:-}
     volumes:
       - studio-data:/data
@@ -252,11 +252,14 @@ services:
     <<: *hardening
     user: '65534:65534'
     entrypoint: [/bin/sh, -c]
-    # The web config with the bcrypt hash is written at start, so no secret is stored
-    # in the repository or the image.
+    # The web config with the bcrypt hash and the scrape token are written to tmpfs at
+    # start, so no secret is stored in the repository or the image. (Compose secrets from
+    # the environment cannot be created in a read-only container.)
     command:
       - |
+        umask 077
         printf 'basic_auth_users:\n  grafana: %s\n' "$$PROMETHEUS_GRAFANA_PASSWORD_HASH" > /tmp/web.yml
+        printf '%s' "$$STUDIO_METRICS_TOKEN" > /tmp/metrics-token
         exec /bin/prometheus \
           --config.file=/etc/prometheus/prometheus.yml \
           --web.config.file=/tmp/web.yml \
@@ -266,8 +269,7 @@ services:
     environment:
       PROMETHEUS_GRAFANA_PASSWORD_HASH: ${PROMETHEUS_GRAFANA_PASSWORD_HASH:-}
       PROMETHEUS_GRAFANA_PASSWORD: ${PROMETHEUS_GRAFANA_PASSWORD:-}
-    secrets:
-      - studio_metrics_token
+      STUDIO_METRICS_TOKEN: ${STUDIO_METRICS_TOKEN:-}
     volumes:
       - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -313,11 +315,6 @@ volumes:
     name: bastlirna-studio-rustfs-logs
   prometheus-data:
     name: bastlirna-studio-prometheus-data
-
-secrets:
-  # Shared by the web app (METRICS_TOKEN) and Prometheus (bearer credentials file).
-  studio_metrics_token:
-    environment: STUDIO_METRICS_TOKEN
 
 networks:
   # Storage and processing only; no route to the outside world.
