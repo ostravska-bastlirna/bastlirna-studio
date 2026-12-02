@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "5.3.0",
+    "@sentry/nextjs": "11.13.0",
     "@studio/contracts": "workspace:*",
     "@studio/db": "workspace:*",
     "@t3-oss/env-nextjs": "0.13.11",

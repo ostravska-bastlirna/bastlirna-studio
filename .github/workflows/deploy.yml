@@ -55,10 +55,24 @@ jobs:
         shell: bash
         env:
           SHA: ${{ steps.ref.outputs.sha }}
+          # Optional: browser Sentry and source maps for the web image.
+          NEXT_PUBLIC_SENTRY_DSN: ${{ vars.STUDIO_WEB_SENTRY_PUBLIC_DSN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.STUDIO_WEB_SENTRY_PROJECT }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           set -euo pipefail
+          web_args=(
+            --build-arg "NEXT_PUBLIC_SENTRY_DSN=$NEXT_PUBLIC_SENTRY_DSN"
+            --build-arg "SENTRY_ORG=$SENTRY_ORG"
+            --build-arg "SENTRY_PROJECT=$SENTRY_PROJECT"
+            --secret id=sentry_auth_token,env=SENTRY_AUTH_TOKEN
+          )
           for image in web worker; do
+            extra=()
+            if [ "$image" = web ]; then extra=("${web_args[@]}"); fi
             docker buildx build --builder "$BUILDER" --pull --push \
+              "${extra[@]}" \
               --file "infra/docker/$image.Dockerfile" \
               --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
               --label "org.opencontainers.image.revision=$SHA" \

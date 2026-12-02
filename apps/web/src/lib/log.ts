@@ -1,10 +1,17 @@
 import 'server-only';
 
+import * as Sentry from '@sentry/nextjs';
+
+import { sentryLogger } from '@/lib/observability/sentry-logger';
+
 /**
  * JSON-lines logs in the worker's format (`time`, `level`, `logger`, `message`, fields),
  * so `docker logs` of web and worker read the same. Fields carry IDs, sizes, offsets,
  * statuses and durations only: never file names, transcripts, user input or credentials.
  * `LOG_LEVEL=debug` adds per-request detail.
+ *
+ * With `SENTRY_DSN` set, every written line also becomes a Sentry log, and errors become
+ * Sentry issues through `sentryLogger`, fingerprinted by logger and message.
  */
 
 type Level = 'debug' | 'info' | 'warn' | 'error';
@@ -17,6 +24,32 @@ const threshold = (): number => {
   const configured = process.env.LOG_LEVEL?.toLowerCase();
 
   return configured && configured in ORDER ? ORDER[configured as Level] : ORDER.info;
+};
+
+const toSentry = (level: Level, logger: string, message: string, fields: LogFields) => {
+  if (!process.env.SENTRY_DSN?.trim()) {
+    return;
+  }
+
+  const attributes: Record<string, string | number | boolean> = { logger };
+
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined && value !== null) {
+      attributes[key] = value;
+    }
+  }
+
+  Sentry.logger[level](message, attributes);
+
+  if (level === 'error') {
+    sentryLogger({
+      type: 'error',
+      message,
+      context: attributes,
+      tags: { source: 'log', logger },
+      fingerprint: [logger, message],
+    });
+  }
 };
 
 const write = (level: Level, logger: string, message: string, fields: LogFields = {}) => {
@@ -44,6 +77,8 @@ const write = (level: Level, logger: string, message: string, fields: LogFields 
   } else {
     process.stdout.write(text);
   }
+
+  toSentry(level, logger, message, fields);
 };
 
 export const createLogger = (logger: string) => ({

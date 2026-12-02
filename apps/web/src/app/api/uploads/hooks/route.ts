@@ -2,6 +2,7 @@ import { env } from '@/env';
 import { writeDatabase } from '@/lib/data/database';
 import { readHead, statObject } from '@/lib/storage/objects';
 import { createLogger } from '@/lib/log';
+import { apiErrorResponse } from '@/lib/observability/api-error-response';
 import { handleHook, type HookRequest, hookLogFields } from '@/lib/uploads/hooks';
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +19,14 @@ export const POST = async (request: Request) => {
   if (!env.TUSD_HOOK_SECRET) {
     log.error('tusd hook refused: TUSD_HOOK_SECRET is not set');
 
-    return Response.json({ code: 'uploads_not_configured' }, { status: 503 });
+    return apiErrorResponse({
+      body: { code: 'uploads_not_configured' },
+      status: 503,
+      code: 'uploads_not_configured',
+      endpoint: 'uploads_hooks',
+      message: 'tusd hook secret is not set',
+      reported: true,
+    });
   }
 
   const text = await request.text();

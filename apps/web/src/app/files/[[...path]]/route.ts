@@ -1,6 +1,7 @@
 import { env } from '@/env';
 import { ACCESS_HEADER, AccessDeniedError, verifyAccess } from '@/lib/auth/access';
 import { createLogger, errorName } from '@/lib/log';
+import { apiErrorResponse } from '@/lib/observability/api-error-response';
 import { countBytes, uploadPathFields } from '@/lib/uploads/log-fields';
 import { forwardToTusd, uploadPath } from '@/lib/uploads/tus-proxy';
 
@@ -51,7 +52,14 @@ const handle = async (request: Request, { params }: RouteContext) => {
   if (!env.TUSD_URL || !env.TUSD_HOOK_SECRET) {
     log.error('upload refused: uploads are not configured (TUSD_URL or TUSD_HOOK_SECRET)');
 
-    return Response.json({ code: 'uploads_not_configured' }, { status: 503 });
+    return apiErrorResponse({
+      body: { code: 'uploads_not_configured' },
+      status: 503,
+      code: 'uploads_not_configured',
+      endpoint: 'files',
+      message: 'uploads are not configured',
+      reported: true,
+    });
   }
 
   const path = uploadPath((await params).path ?? []);
@@ -128,7 +136,14 @@ const handle = async (request: Request, { params }: RouteContext) => {
       error: errorName(error),
     });
 
-    return Response.json({ code: 'upload_service_unavailable' }, { status: 502 });
+    return apiErrorResponse({
+      body: { code: 'upload_service_unavailable' },
+      status: 502,
+      code: 'upload_service_unavailable',
+      endpoint: 'files',
+      message: 'tusd unreachable',
+      reported: true,
+    });
   }
 };
 

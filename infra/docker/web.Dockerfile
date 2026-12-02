@@ -7,15 +7,26 @@ ARG NODE_IMAGE=node:24.22.1-trixie-slim@sha256:89c5244bc22a9bc3287d89ebc7e49b9cb
 ARG NODE_BUILD_IMAGE=node:24.22.1-trixie@sha256:f1e034976f948cf212ef1f659c12e5dd58ac7eab947831813e81a62401ca38be
 
 FROM ${NODE_BUILD_IMAGE} AS build
+# Browser Sentry is configured at build time (NEXT_PUBLIC_*); empty disables it.
+ARG NEXT_PUBLIC_SENTRY_DSN=""
+ARG SENTRY_ORG=""
+ARG SENTRY_PROJECT=""
+ENV NEXT_PUBLIC_SENTRY_DSN=${NEXT_PUBLIC_SENTRY_DSN} \
+    NEXT_PUBLIC_SENTRY_ENVIRONMENT=production \
+    SENTRY_ORG=${SENTRY_ORG} \
+    SENTRY_PROJECT=${SENTRY_PROJECT}
 ENV NEXT_TELEMETRY_DISABLED=1 \
     SKIP_ENV_VALIDATION=1 \
     HUSKY=0
 RUN corepack enable
 WORKDIR /repo
 COPY . .
+# The source-map upload token is a BuildKit secret, so it never lands in an image layer.
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    --mount=type=secret,id=sentry_auth_token,required=false \
     pnpm install --frozen-lockfile --filter @studio/web... \
-    && pnpm --filter @studio/web build
+    && SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token 2>/dev/null || true)" \
+       pnpm --filter @studio/web build
 
 FROM ${NODE_IMAGE} AS runtime
 ENV NODE_ENV=production \
