@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 
+import { DeleteRecording } from '@/components/recordings/delete-recording';
 import { TypedPrompt } from '@/components/ui/typed-prompt';
 import { requireViewer } from '@/lib/auth/viewer';
 import { listRecordings } from '@/lib/data/recordings';
@@ -33,10 +34,13 @@ const DashboardPage = async () => {
       ) : (
         <ul className="flex flex-col border-t border-line">
           {recordings.map((recording) => (
-            <li key={recording.id} className="border-b border-line">
+            <li
+              key={recording.id}
+              className="flex flex-wrap items-center gap-x-4 border-b border-line"
+            >
               <Link
                 href={`/recordings/${recording.id}`}
-                className="flex flex-wrap items-baseline justify-between gap-2 py-4 hover:text-azure"
+                className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-2 py-4 hover:text-azure"
               >
                 <span className="text-lg lowercase">{recording.talkTitle}</span>
                 <span
@@ -45,6 +49,7 @@ const DashboardPage = async () => {
                   [{t(`status.${recording.status}`)}]
                 </span>
               </Link>
+              <DeleteRecording recordingId={recording.id} title={recording.talkTitle} />
             </li>
           ))}
         </ul>

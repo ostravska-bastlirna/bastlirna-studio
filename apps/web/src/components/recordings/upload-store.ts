@@ -372,3 +372,15 @@ export const checkStalled = (now = performance.now()) => {
     }
   }
 };
+
+/** Stop this tab's clients after deletion; storage cleanup is handled by the worker. */
+export const stopRecordingUploads = async (recordingId: string): Promise<void> => {
+  const stopping = Object.values(entries)
+    .filter((item) => item.recordingId === recordingId)
+    .map((item) => {
+      const client = clients.get(idOf(item));
+      forgetUpload(recordingId, item.key);
+      return client?.abort().catch(() => undefined);
+    });
+  await Promise.all(stopping);
+};

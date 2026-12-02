@@ -398,3 +398,30 @@ export const approveReview = (db: StudioDatabase, id: string, actor: string): St
       return getRecording(db, id);
     })
     .immediate();
+
+/**
+ * Cascades to jobs, uploads, artifacts and events. A running worker loses its lease
+ * and stops on its next heartbeat. Storage cleanup is durable and asynchronous.
+ */
+export const deleteRecording = (db: StudioDatabase, id: string): void =>
+  db
+    .transaction(() => {
+      if (!db.prepare('SELECT 1 FROM recordings WHERE id = ?').get(id)) {
+        return;
+      }
+
+      const grace = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const running = db
+        .prepare(
+          `SELECT max(lease_expires_at) AS expires FROM stages WHERE recording_id = ? AND status = 'running'`,
+        )
+        .get(id) as { expires: string | null };
+      const after = running.expires && running.expires > grace ? running.expires : grace;
+
+      db.prepare('INSERT INTO recording_deletions (recording_id, cleanup_after) VALUES (?, ?)').run(
+        id,
+        after,
+      );
+      db.prepare('DELETE FROM recordings WHERE id = ?').run(id);
+    })
+    .immediate();

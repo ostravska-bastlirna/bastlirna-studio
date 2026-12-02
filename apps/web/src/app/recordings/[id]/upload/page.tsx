@@ -5,6 +5,7 @@ import { notFound, redirect } from 'next/navigation';
 import { REQUIRED_ROLES } from '@studio/contracts';
 import { listUploads, unverifiedUploadKeys, uploadProblems } from '@studio/db';
 
+import { DeleteRecording } from '@/components/recordings/delete-recording';
 import { UploadBoard } from '@/components/recordings/upload-board';
 import { TypedPrompt } from '@/components/ui/typed-prompt';
 import { env } from '@/env';
@@ -88,6 +89,7 @@ const UploadPage = async ({ params }: UploadPageProps) => {
           </p>
         )}
       </section>
+      <DeleteRecording recordingId={id} title={recording.talkTitle} returnToList />
       <UploadBoard
         recordingId={id}
         roles={roles}

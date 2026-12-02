@@ -243,3 +243,85 @@ def test_storage_outage_does_not_stop_workspace_cleanup(
 
     assert report.errors == ["ConnectionError"]
     assert not (tmp_path / "workspace" / done_id).exists()
+
+
+def test_explicit_deletion_cleans_all_areas_and_only_its_own_prefix(
+    conn: sqlite3.Connection, tmp_path: Path
+) -> None:
+    deleted = new_id()
+    other, _ = add_recording(conn, [], status="COMPLETED")
+    conn.execute(
+        "INSERT INTO recording_deletions (recording_id, cleanup_after) VALUES (?, ?)",
+        (deleted, iso(OLD)),
+    )
+    bucket = FakeBucket()
+    for suffix in (
+        "originals/video.mp4",
+        "originals/video.mp4.info",
+        "outputs/final.mp4",
+        "intermediate/proxy.mp4",
+        "previews/reel.mp4",
+    ):
+        bucket.put(f"recordings/{deleted}/{suffix}", RECENT)
+    kept = f"recordings/{other}/outputs/final.mp4"
+    bucket.put(kept)
+    bucket.multipart[original(deleted, "video.mp4")] = ("upload", OLD)
+    bucket.multipart[original(other, "video.mp4")] = ("other-upload", RECENT)
+    (tmp_path / deleted).mkdir()
+
+    report = run(conn, bucket, tmp_path)
+
+    assert set(bucket.objects) == {kept}
+    assert set(bucket.multipart) == {original(other, "video.mp4")}
+    assert not (tmp_path / deleted).exists()
+    assert report.deleted_objects == 5
+    assert conn.execute("SELECT * FROM recording_deletions").fetchall() == []
+
+
+def test_deletion_waits_for_grace_period_and_retries_partial_storage_failure(
+    conn: sqlite3.Connection, tmp_path: Path
+) -> None:
+    deleted = new_id()
+    conn.execute(
+        "INSERT INTO recording_deletions (recording_id, cleanup_after) VALUES (?, ?)",
+        (deleted, iso(NOW + timedelta(hours=1))),
+    )
+
+    class PartialFailure(FakeBucket):
+        def delete_objects(self, **kwargs: Any) -> dict[str, Any]:
+            return {"Errors": [{"Key": item["Key"]} for item in kwargs["Delete"]["Objects"]]}
+
+    bucket = PartialFailure()
+    key = f"recordings/{deleted}/outputs/final.mp4"
+    bucket.put(key, RECENT)
+    (tmp_path / deleted).mkdir()
+    run(conn, bucket, tmp_path)
+    assert (tmp_path / deleted).exists()
+    assert key in bucket.objects
+
+    conn.execute("UPDATE recording_deletions SET cleanup_after = ?", (iso(OLD),))
+    run(conn, bucket, tmp_path)
+    assert key in bucket.objects
+    assert conn.execute("SELECT COUNT(*) FROM recording_deletions").fetchone()[0] == 1
+
+    healthy = FakeBucket(objects=bucket.objects)
+    run(conn, healthy, tmp_path)
+    assert healthy.objects == {}
+    assert conn.execute("SELECT * FROM recording_deletions").fetchall() == []
+
+
+def test_ordinary_orphan_cleanup_respects_pending_deletion_grace(
+    conn: sqlite3.Connection, tmp_path: Path
+) -> None:
+    deleted = new_id()
+    conn.execute(
+        "INSERT INTO recording_deletions (recording_id, cleanup_after) VALUES (?, ?)",
+        (deleted, iso(NOW + timedelta(hours=1))),
+    )
+    bucket = FakeBucket()
+    key = original(deleted, "old-video.mp4")
+    bucket.put(key, OLD)
+    bucket.multipart[key] = ("still-finishing", OLD)
+    run(conn, bucket, tmp_path)
+    assert key in bucket.objects
+    assert key in bucket.multipart

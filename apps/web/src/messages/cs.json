@@ -425,6 +425,15 @@
       "prompt": "přepis"
     }
   },
+  "deletion": {
+    "button": "Smazat nahrávku",
+    "title": "Smazat tuto nahrávku?",
+    "hint": "Nahrávka zmizí včetně všech jobů, i nedokončených. Běžící zpracování se zastaví a soubory se smažou na pozadí. Tuto akci nejde vrátit.",
+    "cancel": "Nechat nahrávku",
+    "confirm": "Trvale smazat",
+    "working": "Mažu…",
+    "error": "Nahrávku se nepodařilo smazat. Zkus to znovu."
+  },
   "actions": {
     "approve": "Schválit a pokračovat",
     "approveHint": "Po schválení se vyrenderuje finální video a reels.",

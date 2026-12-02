@@ -156,7 +156,11 @@ The worker runs a retention pass right after start and then hourly while it has 
 - marks parts still `uploading` after `RETENTION_ABANDONED_UPLOAD_DAYS` as removed (only while the recording still takes uploads); the organizer uploads them again,
 - removes local workspaces of completed, cancelled and unknown recordings, and of recordings failed for longer than `RETENTION_FAILED_WORKSPACE_DAYS`; such a recording's finished stages go back to pending, so a retry starts from the first stage.
 
-It never deletes originals of uploaded parts (also of failed or incomplete recordings), anything an artifact references, objects outside `originals/`, or database rows. Each pass logs one `retention pass finished` line with counts.
+Automatic retention never deletes originals of uploaded parts (also of failed or incomplete recordings), anything an artifact references, objects outside `originals/`, or recording metadata.
+
+An organizer can explicitly delete a recording from the list, processing detail or upload page, including unfinished recordings. After confirmation, the web app atomically removes the recording and its jobs, upload rows, artifacts, highlights and events. A running worker loses its stage lease and stops on its next heartbeat. The browser also stops this tab's uploads. A durable `recording_deletions` request survives the database deletion: cleanup waits at least an hour and beyond the latest running stage lease, then removes the recording's entire S3 prefix (originals, intermediate files, previews and outputs), aborts multipart uploads and removes its workspace. Failed storage cleanup is retried on later retention passes; pending deletion prefixes are excluded from ordinary orphan cleanup. The worker needs schema version 5, applied by the web app before worker startup.
+
+Each pass logs one `retention pass finished` line with counts.
 
 ## Backup and restore
 
