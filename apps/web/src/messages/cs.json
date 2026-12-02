@@ -185,6 +185,10 @@
     },
     "parts": "Nahrávka rozdělená do více souborů? Vyber je všechny najednou, seřadí se podle názvu.",
     "choose": "Vybrat soubory",
+    "info": {
+      "toggle": "[i] jak nahrávání funguje",
+      "formats": "{role}: {hint}"
+    },
     "drop": "nebo je sem přetáhni",
     "part": "část {part}",
     "tags": {
@@ -207,6 +211,11 @@
     },
     "bytes": "{completed} z {total}",
     "speed": "{speed}/s",
+    "remaining": {
+      "hours": "zbývá ~{hours} h {minutes} min",
+      "minutes": "zbývá ~{minutes} min",
+      "seconds": "zbývá ~{seconds} s"
+    },
     "pause": "Pozastavit",
     "resume": "Pokračovat",
     "retry": "Zkusit znovu",
@@ -240,6 +249,7 @@
     "resumeHint": "Nahrávání se přerušilo. Vyber stejný soubor znovu a naváže tam, kde skončilo.",
     "indicator": {
       "running": "nahrávání {percent} %",
+      "runningRemaining": "nahrávání {percent} %, {remaining}",
       "failed": "nahrávání selhalo"
     },
     "notes": {

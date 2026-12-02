@@ -6,6 +6,7 @@ import type { UploadRole } from '@studio/contracts';
 
 import { reportUploadEvent } from './upload-report';
 import { errorCode, resumesAutomatically } from './upload-errors';
+import { smoothSpeed } from './upload-eta';
 
 /**
  * Uploads in this browser tab, kept outside React components so they continue while
@@ -26,6 +27,8 @@ export const STALL_NOTICE_MS = 20_000;
  * has no request timeout, so a connection a phone silently dropped would wait forever.
  */
 export const STALL_RESTART_MS = 60_000;
+/** Shortest window one speed sample is measured over. */
+const SPEED_WINDOW_MS = 1000;
 
 export type LocalState = 'queued' | 'uploading' | 'paused' | 'verifying' | 'failed';
 
@@ -144,12 +147,16 @@ export const startUpload = (item: LocalUpload, reason: 'started' | 'restarted' =
     onProgress: (sent) => {
       const now = performance.now();
       const previous = samples.get(id);
-      const speed =
-        previous && now - previous.at > 0
-          ? ((sent - previous.sent) / (now - previous.at)) * 1000
-          : null;
+      let speed: number | null = null;
 
-      if (!previous || now - previous.at > 1000) {
+      // One sample per second at most, averaged: progress events come in bursts and a
+      // raw rate would make the remaining time jump around.
+      if (!previous || sent < previous.sent) {
+        samples.set(id, { at: now, sent });
+      } else if (now - previous.at >= SPEED_WINDOW_MS) {
+        const sample = ((sent - previous.sent) / (now - previous.at)) * 1000;
+
+        speed = smoothSpeed(entries[id]?.speed ?? null, sample);
         samples.set(id, { at: now, sent });
       }
 
@@ -191,6 +198,7 @@ export const startUpload = (item: LocalUpload, reason: 'started' | 'restarted' =
         const current = entries[id] ?? item;
 
         attempts.set(id, attempt);
+        samples.delete(id);
         // The retry delay is waiting on purpose, not a stall.
         lastActivity.set(id, performance.now() + delayMs);
         patch(id, {
@@ -207,6 +215,7 @@ export const startUpload = (item: LocalUpload, reason: 'started' | 'restarted' =
   // Never two clients for one part: a second PATCH stream would fight over the offset.
   void clients.get(id)?.abort();
   clients.set(id, upload);
+  samples.delete(id);
   lastActivity.set(id, performance.now());
   attempts.set(id, 0);
   entries = {
@@ -215,6 +224,7 @@ export const startUpload = (item: LocalUpload, reason: 'started' | 'restarted' =
       ...item,
       state: 'uploading',
       error: null,
+      speed: null,
       note: reason === 'restarted' ? { kind: 'restarting' } : null,
     },
   };
@@ -242,6 +252,7 @@ export const addUploads = (items: LocalUpload[]) => {
 
 export const pauseUpload = (item: LocalUpload) => {
   void clients.get(idOf(item))?.abort();
+  samples.delete(idOf(item));
   patch(idOf(item), { state: 'paused', speed: null, note: null });
   report('paused', item);
 };
@@ -254,7 +265,8 @@ export const resumeUpload = (item: LocalUpload) => {
 
   if (client && item.state === 'paused') {
     lastActivity.set(id, performance.now());
-    patch(id, { state: 'uploading' });
+    samples.delete(id);
+    patch(id, { state: 'uploading', speed: null });
     client.start();
   } else {
     startUpload(item);
@@ -323,6 +335,7 @@ export const noteRunning = (
     report(event, item);
 
     if (event === 'offline' || event === 'hidden') {
+      samples.delete(id);
       patch(id, { note: { kind: event }, speed: null });
     } else if (event === 'online' || event === 'visible') {
       // Timers were throttled meanwhile; give the connection a fresh window.
@@ -354,6 +367,7 @@ export const checkStalled = (now = performance.now()) => {
       report('stalled', item, { stalledMs: Math.round(idle) });
       startUpload(item, 'restarted');
     } else if (idle >= STALL_NOTICE_MS && item.note?.kind !== 'retrying') {
+      samples.delete(id);
       patch(id, { note: { kind: 'stalled', sinceMs: Math.round(idle) }, speed: null });
     }
   }

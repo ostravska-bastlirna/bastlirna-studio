@@ -46,21 +46,42 @@ const UploadPage = async ({ params }: UploadPageProps) => {
 
   const t = await getTranslations('upload');
 
+  const roles = [...REQUIRED_ROLES[recording.profile]];
+
   return (
     <main
       id="content"
-      className="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-8 sm:px-8 sm:py-12"
+      className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-5 sm:gap-10 sm:px-8 sm:py-12"
     >
-      <TypedPrompt command="./studio --nahrat" />
-      <section className="flex flex-col gap-4">
+      <div className="hidden sm:block">
+        <TypedPrompt command="./studio --nahrat" />
+      </div>
+      <section className="flex flex-col gap-2 sm:gap-4">
         <Link href="/" className="w-fit text-xs text-azure hover:text-azure-bright">
           {t('back')}
         </Link>
-        <h1 className="text-4xl leading-[0.95] font-semibold tracking-[-0.06em] lowercase sm:text-6xl">
+        <h1 className="text-3xl leading-[0.95] font-semibold tracking-[-0.06em] lowercase sm:text-6xl">
           {recording.talkTitle}
         </h1>
         <p className="text-sm text-muted">{recording.speakerName}</p>
-        <p className="max-w-[70ch] text-sm text-muted">{t('intro')}</p>
+        <p className="hidden max-w-[70ch] text-sm text-muted sm:block">{t('intro')}</p>
+        {/* On a phone the explanations fold away so the file pickers fit on one screen. */}
+        <details className="group text-sm text-muted sm:hidden">
+          <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center text-xs text-azure [&::-webkit-details-marker]:hidden">
+            {t('info.toggle')}
+          </summary>
+          <div className="flex flex-col gap-2 border-l border-line pl-3">
+            <p>{t('intro')}</p>
+            <p>{t('parts')}</p>
+            <ul className="flex flex-col gap-1">
+              {roles.map((role) => (
+                <li key={role}>
+                  {t('info.formats', { role: t(`roles.${role}`), hint: t(`roleHints.${role}`) })}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </details>
         {configured ? null : (
           <p className="max-w-[70ch] border border-amber px-4 py-3 text-sm text-amber">
             {t('notConfigured')}
@@ -69,7 +90,7 @@ const UploadPage = async ({ params }: UploadPageProps) => {
       </section>
       <UploadBoard
         recordingId={id}
-        roles={[...REQUIRED_ROLES[recording.profile]]}
+        roles={roles}
         uploads={listUploads(db, id)}
         problems={uploadProblems(db, id)}
         enabled={configured}

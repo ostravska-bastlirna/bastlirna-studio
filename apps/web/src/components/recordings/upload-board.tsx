@@ -16,6 +16,7 @@ import {
 import { BlockProgress } from '@/components/ui/block-progress';
 import { Button } from '@/components/ui/button';
 
+import { remainingMs, remainingText } from './upload-eta';
 import {
   addUploads,
   forgetUpload,
@@ -280,7 +281,7 @@ export const UploadBoard = ({
     });
 
   return (
-    <div className="flex flex-col gap-10">
+    <div className="flex flex-col gap-6 sm:gap-10">
       {notice ? (
         <p role="alert" className="max-w-[70ch] border border-amber px-4 py-3 text-sm text-amber">
           {notice}
@@ -300,7 +301,7 @@ export const UploadBoard = ({
         />
       ))}
 
-      <section className="flex flex-col gap-4 border-t border-line pt-6" aria-live="polite">
+      <section className="flex flex-col gap-4 border-t border-line pt-4 sm:pt-6" aria-live="polite">
         {ready ? (
           <p className="text-sm text-azure">{t('ready')}</p>
         ) : (
@@ -352,15 +353,18 @@ const RoleSlot = ({ role, rows, enabled, onFiles, onPause, onResume, onRemove }:
   };
 
   return (
-    <section className="flex flex-col gap-4" aria-labelledby={`role-${role}`}>
+    <section className="flex flex-col gap-3 sm:gap-4" aria-labelledby={`role-${role}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id={`role-${role}`} className="text-2xl font-medium tracking-[-0.04em] lowercase">
+        <h2
+          id={`role-${role}`}
+          className="text-xl font-medium tracking-[-0.04em] lowercase sm:text-2xl"
+        >
           <span className={`mr-3 text-sm ${done ? 'text-azure' : 'text-muted'}`}>
             {done ? '[ok]' : '[ ]'}
           </span>
           {t(`roles.${role}`)}
         </h2>
-        <p className="text-xs text-muted">{t(`roleHints.${role}`)}</p>
+        <p className="hidden text-xs text-muted sm:block">{t(`roleHints.${role}`)}</p>
       </div>
 
       <div
@@ -370,7 +374,7 @@ const RoleSlot = ({ role, rows, enabled, onFiles, onPause, onResume, onRemove }:
         }}
         onDragLeave={() => setOver(false)}
         onDrop={drop}
-        className={`flex flex-col items-start gap-3 border border-dashed px-4 py-5 sm:flex-row sm:items-center ${over ? 'border-azure bg-surface' : 'border-line'}`}
+        className={`flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:border sm:border-dashed sm:px-4 sm:py-5 ${over ? 'border-azure bg-surface' : 'border-line'}`}
       >
         <input
           ref={input}
@@ -388,9 +392,8 @@ const RoleSlot = ({ role, rows, enabled, onFiles, onPause, onResume, onRemove }:
         <Button tone="quiet" disabled={!enabled} onClick={() => input.current?.click()}>
           {t('choose')}
         </Button>
-        <p className="text-xs text-muted">
-          <span className="hidden sm:inline">{t('drop')}. </span>
-          {t('parts')}
+        <p className="hidden text-xs text-muted sm:block">
+          {t('drop')}. {t('parts')}
         </p>
       </div>
 
@@ -514,13 +517,16 @@ const UploadRow = ({ row, onPause, onResume, onRemove }: UploadRowProps) => {
             row.speed && row.state === 'uploading'
               ? t('speed', { speed: formatBytes(row.speed) })
               : null,
+            row.state === 'uploading'
+              ? remainingText(t, remainingMs(row.size, row.sent, row.speed))
+              : null,
           ]
             .filter(Boolean)
             .join('  '),
         };
 
   return (
-    <li className="flex flex-col gap-3 border-b border-line py-4">
+    <li className="flex flex-col gap-2 border-b border-line py-3 sm:gap-3 sm:py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="flex min-w-0 items-baseline gap-3 text-sm">
           <span

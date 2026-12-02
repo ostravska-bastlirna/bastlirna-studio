@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+import { remainingText } from './upload-eta';
 import { summarizeUploads } from './upload-summary';
 import { useAllUploads } from './upload-store';
 
@@ -34,7 +35,12 @@ export const UploadIndicator = () => {
       <span>
         {summary.failed
           ? t('indicator.failed')
-          : t('indicator.running', { percent: summary.percent })}
+          : summary.remainingMs === null
+            ? t('indicator.running', { percent: summary.percent })
+            : t('indicator.runningRemaining', {
+                percent: summary.percent,
+                remaining: remainingText(t, summary.remainingMs) ?? '',
+              })}
       </span>
     </Link>
   );
