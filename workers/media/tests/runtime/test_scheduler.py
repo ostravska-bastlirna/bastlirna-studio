@@ -51,6 +51,10 @@ def test_reads_settings_and_hides_the_token() -> None:
     [
         ("SCHEDULER_URL", "ftp://scheduler"),
         ("SCHEDULER_SERVICE_ID", "../admin"),
+        # The scheduler answers these with 401 before it looks at the token.
+        ("SCHEDULER_SERVICE_ID", "Bastlirna-Studio"),
+        ("SCHEDULER_SERVICE_ID", "bastlirna_studio"),
+        ("SCHEDULER_LEASE_RESOURCE", "1HEAVY"),
         ("SCHEDULER_LEASE_RESOURCE", ""),
         ("SCHEDULER_TOKEN", "short"),
         ("SCHEDULER_LEASE_TTL_SECONDS", "5"),
@@ -110,7 +114,7 @@ def test_acquire_grants_and_sends_the_bearer_token() -> None:
     assert url == (
         "http://watcher-scheduler:4070/v1/services/bastlirna-studio/leases/HEAVY_LOCAL_MODEL"
     )
-    assert body == {"holder": "bastlirna-studio worker-1", "ttlSeconds": 300}
+    assert body == {"holder": "bastlirna-studio-worker-1", "ttlSeconds": 300}
     assert headers["Authorization"] == f"Bearer {TOKEN}"
 
 

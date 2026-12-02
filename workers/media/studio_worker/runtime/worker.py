@@ -191,7 +191,7 @@ class Worker:
                 self._report_status(conn, ())
                 self._note_blocked(())
                 return False
-            result = self.scheduler.acquire(holder=f"bastlirna-studio {self.settings.worker_id}")
+            result = self.scheduler.acquire(holder=f"bastlirna-studio/{self.settings.worker_id}")
             if not result.granted:
                 code = result.code or "scheduler_unavailable"
                 self._report_status(conn, (code,))

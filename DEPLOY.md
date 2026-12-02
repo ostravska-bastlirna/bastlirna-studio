@@ -84,7 +84,18 @@ Deploy workflow variables (GitHub repository or environment variables, not secre
 
 Optional. With `compose.scheduler.yaml` added to `STUDIO_COMPOSE_ARGS` (`-f docker-compose.yml -f compose.scheduler.yaml`), the worker takes an exclusive lease on a named resource from the host scheduler of watcher-agents (`apps/scheduler`, routes `/v1/services/<id>/leases/<resource>`) before each media stage, so a Studio stage never runs at the same time as another heavy job that uses the same resource, and those jobs wait for Studio.
 
-- **Prerequisite (owner of the scheduler, not this repository):** an identity entry in that scheduler's `SCHEDULER_IDENTITIES_JSON`, for example `{"id":"bastlirna-studio","token":"<32+ char secret>","leaseResources":["<RESOURCE>"]}`, and its external Docker network (default `watcher-scheduler`). Studio joins that network; it never creates or changes it.
+- **Two sides, one credential.** The scheduler does not read the `SCHEDULER_*` variables below; it only knows identities from its own `SCHEDULER_IDENTITIES_JSON`. Studio's worker reads the variables and sends them. Both must carry the same values:
+
+  | Scheduler (`SCHEDULER_IDENTITIES_JSON` entry) | Studio worker (runtime env) |
+  | --- | --- |
+  | `"id": "bastlirna-studio"` | `SCHEDULER_SERVICE_ID=bastlirna-studio` |
+  | `"token": "<secret>"` | `SCHEDULER_TOKEN=<the same secret>` |
+  | `"leaseResources": ["HEAVY_LOCAL_MODEL"]` | `SCHEDULER_LEASE_RESOURCE=HEAVY_LOCAL_MODEL` |
+
+  For example `SCHEDULER_IDENTITIES_JSON=[{"id":"bastlirna-studio","token":"<secret>","leaseResources":["HEAVY_LOCAL_MODEL"]}]`, added to the existing array. The scheduler reads it only at start, so restart it after a change. Its owner sets this up; this repository never changes the scheduler.
+- **Formats:** the service ID is lowercase letters, digits and hyphens starting with a letter (anything else is answered with 401 before the token is checked; the worker refuses to start with it). The token is 32–256 characters without whitespace; generate it with `openssl rand -hex 32` so it has no `$`, which Compose would expand in env files. The resource starts with a letter and uses letters, digits, `_`, `.` and `-`.
+- **Answers:** 401 means the ID is unknown to the running scheduler or the token differs; 409 means the resource is not in that identity's `leaseResources`; 404 means the scheduler is older than the lease routes. The worker logs the status, never the token.
+- **Network:** the scheduler's external Docker network (default `watcher-scheduler`, `SCHEDULER_NETWORK`). Studio joins it; it never creates or changes it.
 - **Runtime env:** `SCHEDULER_SERVICE_ID`, `SCHEDULER_TOKEN` (secret), `SCHEDULER_LEASE_RESOURCE` (the same name the other jobs use), optionally `SCHEDULER_URL` (default `http://watcher-scheduler:4070`), `SCHEDULER_LEASE_TTL_SECONDS` (default 300, renewed every third) and `SCHEDULER_NETWORK`.
 - **Behavior:** the worker asks only when a stage is waiting. Busy resource: the stage stays queued and the UI shows `scheduler_busy`; the worker log names the holder. Scheduler unreachable or refusing the credential: nothing starts (fail closed), the UI shows `scheduler_unavailable`. A lease the scheduler takes away mid-stage stops the stage and returns it to the queue without using an attempt. The lease is released after each stage, so other jobs can run between stages.
 - **Disable:** remove the override from `STUDIO_COMPOSE_ARGS` and redeploy; without `SCHEDULER_URL` the worker ignores the scheduler.

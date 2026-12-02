@@ -29,7 +29,12 @@ from studio_worker.runtime.settings import SettingsError
 
 log = logging.getLogger("studio_worker")
 
-_SEGMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+# The scheduler's own formats (watcher-agents apps/scheduler): a service ID outside its route
+# pattern is answered with 401 before the token is even checked, a holder with other
+# characters with 400.
+_SERVICE_ID = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
+_RESOURCE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,99}$")
+_HOLDER_INVALID = re.compile(r"[^A-Za-z0-9._:/+-]")
 _LEASE_ID = re.compile(r"^[0-9a-fA-F-]{8,64}$")
 _MIN_TTL, _MAX_TTL = 30, 21600
 
@@ -59,10 +64,16 @@ class SchedulerSettings:
         service_id = source.get("SCHEDULER_SERVICE_ID", "")
         resource = source.get("SCHEDULER_LEASE_RESOURCE", "")
         token = source.get("SCHEDULER_TOKEN", "")
-        if not _SEGMENT.match(service_id):
-            raise SettingsError("SCHEDULER_SERVICE_ID is required with SCHEDULER_URL")
-        if not _SEGMENT.match(resource):
-            raise SettingsError("SCHEDULER_LEASE_RESOURCE is required with SCHEDULER_URL")
+        if not _SERVICE_ID.match(service_id):
+            raise SettingsError(
+                "SCHEDULER_SERVICE_ID must be lowercase letters, digits and hyphens, "
+                "starting with a letter (the scheduler's identity id)"
+            )
+        if not _RESOURCE.match(resource):
+            raise SettingsError(
+                "SCHEDULER_LEASE_RESOURCE must start with a letter and use letters, digits, "
+                "'_', '.' or '-'"
+            )
         if len(token) < 32:
             raise SettingsError("SCHEDULER_TOKEN (32+ characters) is required with SCHEDULER_URL")
         raw_ttl = source.get("SCHEDULER_LEASE_TTL_SECONDS") or "300"
@@ -130,11 +141,10 @@ class SchedulerClient:
 
     def acquire(self, holder: str) -> LeaseResult:
         """Try once to take the resource; never waits."""
+        holder = _HOLDER_INVALID.sub("-", holder)[:200] or self.settings.service_id
         fields = {"resource": self.settings.resource}
         try:
-            payload = self._post(
-                "", {"holder": holder[:200], "ttlSeconds": self.settings.ttl_seconds}
-            )
+            payload = self._post("", {"holder": holder, "ttlSeconds": self.settings.ttl_seconds})
         except _HTTPStatusError as error:
             # 401 wrong credential, 409 resource not granted to this service: configuration.
             level = logging.ERROR if error.status in (400, 401, 403, 404, 409) else logging.WARNING
