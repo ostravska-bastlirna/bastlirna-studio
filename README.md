@@ -4,6 +4,51 @@ Internal postproduction tool for Ostravská Bastlírna meetup recordings: upload
 
 > Status: early development. Only what is listed under "Implemented" exists; nothing can be deployed yet.
 
+## How it works
+
+From the upload to the outputs. The web app only stores data and shows progress; every media and AI step runs in the Python worker, one stage at a time, taken from the SQLite queue.
+
+```mermaid
+flowchart TD
+    browser["Organizer's browser<br/>tus-js-client, resumable"] -->|"upload through the web app's /files proxy"| tusd["tusd"]
+    tusd --> s3[("RustFS<br/>S3 object storage")]
+    web["Next.js web app<br/>Cloudflare Access, organizer allowlist"] -->|"recording and stage plan"| db[("SQLite queue<br/>shared by web and worker")]
+    db --> ingest
+
+    subgraph worker["Python worker (workers/media)"]
+        ingest["ingest · join · probe · proxy<br/>FFmpeg, FFprobe"] --> audio["audio<br/>FFmpeg afftdn denoise, two-pass loudnorm"]
+        audio --> sync["sync<br/>NumPy: offset and clock drift of camera and screen"]
+        sync --> transcript["transcript<br/>faster-whisper"]
+        transcript --> ai["ai_editorial<br/>Ollama, local LLM: cuts, clips, chapters, YouTube texts"]
+        ai --> plan["edit_plan<br/>AI cuts plus pause shortening"]
+        plan --> highlights["highlights<br/>clip candidates validated against the transcript"]
+        highlights --> previews["previews<br/>half-size reels, FFmpeg plus Pillow subtitles"]
+    end
+
+    previews --> review{"review in the web app<br/>automatic mode skips it only when the gate finds no doubt"}
+    review --> layout["layout<br/>composition, confirmed sync"]
+    layout --> brand["brand<br/>intro, outro, lower third: Pillow plus FFmpeg"]
+    brand --> render["render<br/>FFmpeg per kept segment, concat: 1080p MP4 with chapters"]
+    render --> reels["reels<br/>FFmpeg 1080x1920, burned-in subtitles"]
+    reels --> check["check<br/>automatic quality gate"]
+    check --> metadata["metadata<br/>SRT, VTT, plain transcript, YouTube chapters"]
+    metadata --> persist["persist<br/>outputs with checksums"]
+    persist --> s3
+```
+
+Where the tools are used:
+
+| Tool | Used for |
+| --- | --- |
+| FFmpeg, FFprobe | Probing, joining and proxies, audio cleanup and loudness, the final render, reels and the encoding of intro and outro. Run as argument arrays under the worker's process control. |
+| faster-whisper | Speech to words and sentences (`transcript`). |
+| Ollama | Editorial suggestions from the transcript (`ai_editorial`). The model gets no tools; everything it returns is validated. |
+| Pillow | Intro, outro, lower third and reel subtitles drawn as images in IBM Plex Mono, so the output needs no browser. |
+| NumPy | Offset and drift between the microphone, camera and screen (`sync`). |
+| Remotion | Not used yet. PLAN.md (D5) reserves it for intro, outro and cards; today they come from Pillow and FFmpeg. |
+
+The stage list follows `packages/contracts/src/stage.ts`. A recording runs only the stages its outputs need. With the host scheduler configured, the worker also holds a lease on the shared heavy resource while each stage runs (see [DEPLOY.md](DEPLOY.md#host-scheduler)).
+
 ## Implemented
 
 - pnpm workspace (`pnpm@11.6.0`, Node.js 22+) with strict TypeScript 6.0, ESLint 10, Prettier, Jest, Husky and commitlint.
