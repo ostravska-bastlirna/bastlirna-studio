@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from studio_worker.jobs.db import connect
 from studio_worker.pipeline.publish import Published, publish
 from studio_worker.pipeline.services import StageServices
 from studio_worker.pipeline.workdir import work_dir, write_manifest
@@ -52,3 +53,10 @@ def persist(ctx: StageContext, services: StageServices) -> None:
         for item in published
     ]
     write_manifest(ctx.workspace, "persist.json", {"version": 1, "artifacts": artifacts})
+    conn = connect(ctx.settings.database_path)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("DELETE FROM reel_revisions WHERE recording_id = ?", (ctx.claim.recording_id,))
+        conn.execute("COMMIT")
+    finally:
+        conn.close()

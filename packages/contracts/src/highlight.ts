@@ -3,6 +3,23 @@ import { z } from 'zod';
 import { hasPositiveDuration, POSITIVE_DURATION_MESSAGE, timeRangeShape } from './time-range';
 import { sentenceIdSchema } from './transcript';
 
+export const highlightSegmentSchema = z
+  .strictObject({
+    startSentenceId: sentenceIdSchema,
+    endSentenceId: sentenceIdSchema,
+    ...timeRangeShape,
+  })
+  .refine(hasPositiveDuration, POSITIVE_DURATION_MESSAGE);
+
+export const captionCueSchema = z
+  .strictObject({
+    ...timeRangeShape,
+    text: z.string().trim().max(300),
+  })
+  .refine(hasPositiveDuration, POSITIVE_DURATION_MESSAGE);
+export const captionTrackSchema = z.array(captionCueSchema).max(1000);
+export type CaptionCue = z.infer<typeof captionCueSchema>;
+
 export const highlightSchema = z
   .strictObject({
     id: z.string().regex(/^H[0-9]{2,}$/),
@@ -18,6 +35,7 @@ export const highlightSchema = z
     caption: z.string().trim().max(2200),
     keywords: z.array(z.string().trim().min(1).max(40)).max(10),
     selected: z.boolean(),
+    segments: z.array(highlightSegmentSchema).min(1).max(30).optional(),
   })
   .refine(hasPositiveDuration, POSITIVE_DURATION_MESSAGE);
 

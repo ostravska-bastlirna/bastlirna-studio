@@ -43,7 +43,7 @@ describe('ReelPicker', () => {
   it('shows each candidate with its state in text, preview and toggle', () => {
     const html = render([candidate('H01', true, 'ART1'), candidate('H02', false, null)], true);
 
-    expect(html).toContain('vybráno 1 z 2');
+    expect(html).toContain('k exportu 1 z 2 návrhů');
     expect(html).toContain('[vybráno]');
     expect(html).toContain('[nevybráno]');
     expect(html).toContain('src="/api/recordings/REC/artifacts/ART1"');
@@ -60,5 +60,30 @@ describe('ReelPicker', () => {
     expect(html).toContain('Výběr jde měnit jen během kontroly.');
     expect(html).not.toContain('<button');
     expect(render([], true)).toBe('');
+  });
+
+  it('explains a montage as one output with separate source ranges and offers completed revisions', () => {
+    const item: HighlightView = {
+      ...candidate('H01', true, null),
+      segments: [
+        { startSentenceId: 'S0001', endSentenceId: 'S0002', start: 10, end: 25 },
+        { startSentenceId: 'S0010', endSentenceId: 'S0011', start: 100, end: 120 },
+      ],
+      captionCues: [{ start: 0, end: 2, text: 'Titulek.' }],
+    };
+    const html = renderToStaticMarkup(
+      <ReelPicker
+        recordingId="REC"
+        highlights={[item]}
+        editable={false}
+        revisionAllowed
+        reelMode="montage"
+      />,
+    );
+    expect(html).toContain('k exportu 1 z 1 návrhů');
+    expect(html).toContain('výsledná délka 35 s');
+    expect(html).toContain('0:10–0:25, 1:40–2:00');
+    expect(html).toContain('Upravit titulky');
+    expect(html).toContain('Obnovit náhledy a výběr');
   });
 });

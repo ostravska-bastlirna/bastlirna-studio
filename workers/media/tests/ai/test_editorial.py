@@ -58,6 +58,134 @@ def _candidate(
     }
 
 
+def test_montage_joins_distant_moments_instead_of_one_continuous_passage() -> None:
+    chunk = {
+        **CHUNK_1,
+        "candidates": [
+            _candidate("S0005", "S0007"),
+            _candidate("S0021", "S0023"),
+            _candidate("S0031", "S0033"),
+        ],
+    }
+    provider = ScriptedProvider([chunk, {**FINAL, "ranking": ["C01", "C02", "C03"]}])
+    result = run_editorial(_inputs(reel_mode="montage", reels_count=1, chunk_chars=40000), provider)
+
+    assert len(result.highlights) == 1
+    reel = result.highlights[0]
+    assert [(s["start"], s["end"]) for s in reel["segments"]] == [
+        (16.0, 27.5),
+        (80.0, 91.5),
+        (120.0, 131.5),
+    ]
+    assert sum(s["end"] - s["start"] for s in reel["segments"]) == 34.5
+    assert reel["selected"] is True
+
+
+def test_montage_does_not_invent_enough_footage_when_short_moments_are_missing() -> None:
+    provider = ScriptedProvider([{**CHUNK_1, "candidates": [_candidate("S0005", "S0007")]}, FINAL])
+    result = run_editorial(_inputs(reel_mode="montage", reels_count=1, chunk_chars=40000), provider)
+    assert result.highlights == []
+    assert result.review_required
+
+
+def test_multiple_montages_share_the_available_moments_without_reusing_them() -> None:
+    chunk = {
+        **CHUNK_1,
+        "candidates": [
+            _candidate(f"S{first:04d}", f"S{first + 2:04d}") for first in [1, 7, 13, 19, 25, 31]
+        ],
+    }
+    provider = ScriptedProvider([chunk, {**FINAL, "ranking": [f"C{i:02d}" for i in range(1, 7)]}])
+    result = run_editorial(_inputs(reel_mode="montage", reels_count=2, chunk_chars=40000), provider)
+    assert len(result.highlights) == 2
+    used = [s["start"] for h in result.highlights for s in h["segments"]]
+    assert len(used) == len(set(used)) == 6
+
+
+def test_montage_selection_finds_a_valid_combination_instead_of_stopping_at_greedy_fit() -> None:
+    sentences = [
+        {"id": f"S{i:04d}", "start": i * 30, "end": i * 30 + length, "text": "Samostatný moment."}
+        for i, length in enumerate([13, 12, 10, 10, 8, 7], start=1)
+    ]
+    chunk = {
+        **CHUNK_1,
+        "talk_starts_at": None,
+        "candidates": [_candidate(str(s["id"]), str(s["id"])) for s in sentences],
+    }
+    provider = ScriptedProvider([chunk, {**FINAL, "ranking": [f"C{i:02d}" for i in range(1, 7)]}])
+    result = run_editorial(
+        _inputs(
+            transcript={"sentences": sentences, "segments": []},
+            reel_mode="montage",
+            reels_count=2,
+            chunk_chars=40000,
+        ),
+        provider,
+    )
+    assert len(result.highlights) == 2
+    assert [sum(p["end"] - p["start"] for p in h["segments"]) for h in result.highlights] == [
+        30,
+        30,
+    ]
+
+
+def test_montage_keeps_equal_duration_alternatives_with_different_overlap_constraints() -> None:
+    sentences = [
+        {"id": f"S{i:04d}", "start": (i - 1) * 5, "end": i * 5, "text": "Samostatný moment."}
+        for i in range(1, 9)
+    ]
+    chunk = {
+        **CHUNK_1,
+        "talk_starts_at": None,
+        "candidates": [
+            _candidate("S0003", "S0005"),  # A: 10–25, ranked first
+            _candidate("S0001", "S0003"),  # B: 0–15, same duration, compatible with C
+            _candidate("S0005", "S0006"),  # C: 20–30, overlaps only half of A
+            _candidate("S0007", "S0008"),  # D: 30–40
+        ],
+    }
+    provider = ScriptedProvider([chunk, {**FINAL, "ranking": ["C01", "C02", "C03", "C04"]}])
+    result = run_editorial(
+        _inputs(
+            transcript={"sentences": sentences, "segments": []},
+            reel_mode="montage",
+            reels_count=1,
+            chunk_chars=40000,
+        ),
+        provider,
+    )
+    assert len(result.highlights) == 1
+    assert [(p["start"], p["end"]) for p in result.highlights[0]["segments"]] == [
+        (0, 15),
+        (20, 30),
+        (30, 40),
+    ]
+
+
+def test_montage_respects_raw_duration_near_frame_boundaries() -> None:
+    sentences = [
+        {"id": f"S{i:04d}", "start": i * 30.0, "end": i * 30.0 + 10.005, "text": "Krátký moment."}
+        for i in range(1, 7)
+    ]
+    chunk = {
+        **CHUNK_1,
+        "talk_starts_at": None,
+        "candidates": [_candidate(str(s["id"]), str(s["id"])) for s in sentences],
+    }
+    provider = ScriptedProvider([chunk, {**FINAL, "ranking": [f"C{i:02d}" for i in range(1, 7)]}])
+    result = run_editorial(
+        _inputs(
+            transcript={"sentences": sentences, "segments": []},
+            reel_mode="montage",
+            reels_count=1,
+            chunk_chars=40000,
+        ),
+        provider,
+    )
+    assert len(result.highlights) == 1
+    assert 30 <= sum(p["end"] - p["start"] for p in result.highlights[0]["segments"]) <= 60
+
+
 CHUNK_1 = {
     "summary": "Úvod a začátek stavby.",
     "talk_starts_at": "S0004",

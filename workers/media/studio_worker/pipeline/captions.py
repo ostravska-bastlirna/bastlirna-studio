@@ -141,6 +141,32 @@ def build_captions(
     return captions
 
 
+def build_edited_captions(
+    cues: Sequence[dict[str, Any]],
+    *,
+    font: Font,
+    max_width: int,
+    keywords: Sequence[str] = (),
+) -> list[Caption]:
+    captions: list[Caption] = []
+    for cue in cues:
+        tokens = str(cue["text"]).split()
+        step = (float(cue["end"]) - float(cue["start"])) / max(len(tokens), 1)
+        words = [
+            {
+                "text": text,
+                "start": float(cue["start"]) + i * step,
+                "end": float(cue["start"]) + (i + 1) * step,
+            }
+            for i, text in enumerate(tokens)
+        ]
+        # Wrap within this cue only. Adjacent edited cues must never be merged.
+        captions.extend(
+            build_captions(words, offset=0, font=font, max_width=max_width, keywords=keywords)
+        )
+    return captions
+
+
 def render_caption(caption: Caption, font: Font, path: Path) -> tuple[int, int]:
     """Write one caption PNG; returns (width, height) of the text block."""
     widths = [int(font.getlength(" ".join(t for t, _ in line))) for line in caption.lines]

@@ -37,6 +37,15 @@ def pause_cuts(
 
 
 def edit_plan(ctx: StageContext, services: StageServices) -> None:
+    from studio_worker.pipeline.revision import restore, revision
+
+    if revision(ctx) is True:
+        restore(ctx, services, "metadata", "edit_decisions.json")
+        validate_decisions(
+            json.loads((work_dir(ctx.workspace) / "edit_decisions.json").read_text()),
+            main_duration(ctx),
+        )
+        return
     work = work_dir(ctx.workspace)
     duration = main_duration(ctx)
     ai_path = work / "edit_decisions.ai.json"

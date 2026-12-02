@@ -8,6 +8,7 @@ rejected rather than silently used.
 from __future__ import annotations
 
 import json
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +58,50 @@ def validate_highlights(
         if item["id"] in seen:
             raise _invalid("invalid_highlights", f"duplicate {item['id']}")
         seen.add(item["id"])
+        if item.get("segments"):
+            parts = validate_highlights(
+                {
+                    "version": 1,
+                    "highlights": [
+                        {
+                            **{k: v for k, v in item.items() if k != "segments"},
+                            **part,
+                            "id": f"H{number:02d}",
+                        }
+                        for number, part in enumerate(item["segments"], start=1)
+                    ],
+                },
+                transcript,
+                min_seconds=0.01,
+                max_seconds=max_seconds,
+            )
+            if any(b["start"] < a["end"] for a, b in pairwise(parts)):
+                raise _invalid("invalid_highlights", "montage ranges overlap or are out of order")
+            duration = sum(p["end"] - p["start"] for p in parts)
+            if not min_seconds <= duration <= max_seconds:
+                raise _invalid("invalid_highlights", "montage duration is outside the reel limits")
+            if (item["startSentenceId"], item["endSentenceId"]) != (
+                parts[0]["startSentenceId"],
+                parts[-1]["endSentenceId"],
+            ):
+                raise _invalid("invalid_highlights", "montage outer sentence bounds do not match")
+            if (
+                abs(item["start"] - parts[0]["start"]) > TIME_TOLERANCE
+                or abs(item["end"] - parts[-1]["end"]) > TIME_TOLERANCE
+            ):
+                raise _invalid("invalid_highlights", "montage outer times do not match")
+            result.append(
+                {
+                    **item,
+                    "start": parts[0]["start"],
+                    "end": parts[-1]["end"],
+                    "segments": [
+                        {k: p[k] for k in ("start", "end", "startSentenceId", "endSentenceId")}
+                        for p in parts
+                    ],
+                }
+            )
+            continue
         first, last = sentences.get(item["startSentenceId"]), sentences.get(item["endSentenceId"])
         if first is None or last is None:
             raise _invalid("invalid_highlights", f"{item['id']} references unknown sentences")
@@ -78,6 +123,13 @@ def validate_highlights(
 
 def highlights(ctx: StageContext, _services: StageServices) -> None:
     path = work_dir(ctx.workspace) / "highlights.json"
+    if not path.exists():
+        from studio_worker.pipeline.revision import restore, revision
+
+        if revision(ctx) is True:
+            restore(
+                ctx, _services, "metadata", "highlights.validated.json", target="highlights.json"
+            )
     if not path.exists():
         raise _invalid("missing_editorial_input", "highlights.json has not been produced yet")
     transcript = json.loads(

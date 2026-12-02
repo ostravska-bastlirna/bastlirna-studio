@@ -36,6 +36,10 @@ flowchart LR
 
 Audio is denoised with `afftdn` and normalized with two-pass `loudnorm`. Sync corrects camera and screen offset and clock drift. The local LLM suggests cuts, clips, chapters and YouTube texts; the edit plan adds pause shortening. Highlight candidates are validated against the transcript, then rendered as half-size reel previews with subtitles. Automatic mode skips web review only when the gate finds no doubt.
 
+New recordings default to one **best-moments montage**: short, distinct passages from across the recording joined into one 30–60 second reel. The form also offers **standalone thematic passages** and an editable output count (1–10). In sections mode, that count controls preselection; all candidate previews remain available for review. Recordings created before this setting keep their previous sections behavior.
+
+During review or after completion, reel subtitle text can be corrected while retaining cue timing. Saving regenerates previews and returns to manual review; approve that review to replace the final exports. Older recordings without editable subtitle tracks first need “Obnovit náhledy a výběr”. “Změnit sestřih reels” changes mode/count and runs a new AI selection on the same recording, discarding subtitle edits tied to the old cuts. Completed revisions rebuild local media from retained originals and reuse the saved transcript; text-only revisions also reuse saved editorial decisions. Revision requires those originals and artifacts to remain in storage. Migration 0006 must be applied by the web app before starting the updated worker.
+
 **3. Render and publish outputs**
 
 ```mermaid

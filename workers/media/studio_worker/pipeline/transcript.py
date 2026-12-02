@@ -131,8 +131,17 @@ def validate_transcript(data: dict[str, Any], audio_duration: float) -> None:
 
 
 def transcript(ctx: StageContext, services: StageServices) -> None:
+    from studio_worker.pipeline.revision import restore, revision
+
     audio_manifest = read_manifest(ctx.workspace, "audio.json")
     probe = read_manifest(ctx.workspace, "probe.json")
+    if revision(ctx) is not None:
+        restore(ctx, services, "transcript", "transcript.json")
+        restored = json.loads((work_dir(ctx.workspace) / "transcript.json").read_text())
+        validate_transcript(
+            restored, float(probe["sources"][audio_manifest["source_role"]]["duration"])
+        )
+        return
     _, recording = recording_profile(ctx)
     language = str(recording.get("language") or "cs")
     vocabulary = [str(term) for term in recording.get("vocabulary", [])]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sqlite3
 import threading
 from pathlib import Path
@@ -12,9 +13,16 @@ import pytest
 from PIL import ImageFont
 
 from studio_worker.contracts.state_machine import STAGE_NAMES
-from studio_worker.jobs.highlights import selected_ids, store_candidates
+from studio_worker.jobs.highlights import (
+    caption_override,
+    caption_signature,
+    selected_ids,
+    store_candidates,
+    store_caption_track,
+)
 from studio_worker.jobs.queue import Claim
-from studio_worker.pipeline.captions import build_captions
+from studio_worker.pipeline.captions import build_captions, build_edited_captions
+from studio_worker.pipeline.check import _check_reel
 from studio_worker.pipeline.editorial import highlights, validate_highlights
 from studio_worker.pipeline.media import probe
 from studio_worker.pipeline.metadata import build_cues, youtube_issues
@@ -222,6 +230,54 @@ def test_highlights_must_match_their_sentences() -> None:
         check(_highlight("H01", "S0002", "S0003", 3.2, 70.0, selected=True))
 
 
+def test_montage_validates_total_duration_and_rejects_overlaps() -> None:
+    item = _highlight("H01", "S0001", "S0003", 0.5, 70.0, selected=True)
+    item["segments"] = [
+        {"startSentenceId": "S0001", "endSentenceId": "S0001", "start": 0.5, "end": 1.6},
+        {"startSentenceId": "S0003", "endSentenceId": "S0003", "start": 41, "end": 70},
+    ]
+    data = {"version": 1, "highlights": [item]}
+    assert len(validate_highlights(data, TRANSCRIPT, min_seconds=30, max_seconds=60)) == 1
+    item["segments"][1] = item["segments"][0]
+    with pytest.raises(StageError, match="overlap"):
+        validate_highlights(data, TRANSCRIPT, min_seconds=1, max_seconds=60)
+
+
+def test_montage_renders_only_its_ranges(
+    media: MediaFixtures, tmp_path: Path, fallback_font: None
+) -> None:
+    ctx = StageContext(
+        Claim("s", "r", "previews", 1, "x"),
+        WorkerSettings(worker_id="t", database_path=tmp_path / "db.sqlite", workspace_dir=tmp_path),
+        tmp_path,
+        threading.Event(),
+        lambda _p: None,
+    )
+    item = _highlight("H01", "S0001", "S0002", 1, 11, selected=True)
+    item["segments"] = [
+        {"startSentenceId": "S0001", "endSentenceId": "S0001", "start": 1, "end": 2},
+        {"startSentenceId": "S0002", "endSentenceId": "S0002", "start": 10, "end": 11},
+    ]
+    clean = tmp_path / "clean.wav"
+    shutil.copyfile(media.microphone, clean)
+    (tmp_path / "work").mkdir(exist_ok=True)
+    (tmp_path / "work" / "audio.json").write_text(json.dumps({"path": "clean.wav"}))
+    result = _render_reel(
+        ctx,
+        item,
+        [("video", Alignment(media.single_video, 20, 0, 1))],
+        {"segments": []},
+        clean,
+        "Test",
+        FULL,
+    )
+    info = probe(ctx, tmp_path / result["path"], tmp_path / "montage-probe.json")
+    assert result["duration"] == 2
+    assert float(info["format"]["duration"]) == pytest.approx(2, abs=0.07)
+    assert [s["offset"] for s in result["segments"]] == [0, 1]
+    assert _check_reel(ctx, result, None) == []
+
+
 def test_highlights_stage_fails_without_any_candidate(tmp_path: Path) -> None:
     work = tmp_path / "work"
     work.mkdir()
@@ -259,6 +315,31 @@ def test_candidates_are_replaced_and_their_selection_read_back(
     rows = conn.execute("SELECT id FROM highlights WHERE recording_id = ?", (recording,))
     assert [row["id"] for row in rows] == ["H02"]
     assert selected_ids(conn, recording) == set()
+
+
+def test_caption_edits_survive_renders_but_do_not_attach_to_a_different_cut(
+    conn: sqlite3.Connection,
+) -> None:
+    recording, _ = add_recording(conn, ["previews"])
+    highlight = _highlight("H01", "S0001", "S0002", 0, 40, selected=True)
+    cues = [{"start": 0, "end": 2, "text": "Původní."}]
+    store_caption_track(conn, recording, highlight, cues)
+    assert caption_override(conn, recording, highlight) is None
+    edited = [{"start": 0, "end": 2, "text": "Opravený."}]
+    conn.execute(
+        "UPDATE reel_captions SET cues_json = ?, edited_by = 'human' WHERE recording_id = ?",
+        (json.dumps(edited), recording),
+    )
+    store_caption_track(conn, recording, highlight, cues)
+    assert caption_override(conn, recording, highlight) == edited
+    moved = {**highlight, "start": 10}
+    assert caption_override(conn, recording, moved) is None
+    store_caption_track(conn, recording, moved, cues)
+    row = conn.execute(
+        "SELECT signature, edited_by FROM reel_captions WHERE recording_id = ?", (recording,)
+    ).fetchone()
+    assert row["signature"] == caption_signature(moved)
+    assert row["edited_by"] is None
 
 
 def test_reels_follow_the_review_selection_and_fail_without_one(
@@ -321,6 +402,21 @@ def test_captions_keep_clitics_with_the_next_word_and_use_two_lines() -> None:
     flat = [token for c in captions for line in c.lines for token in line]
     assert ("ESP32", True) in flat
     assert all(c.end > c.start for c in captions)
+
+
+def test_caption_edits_keep_adjacent_cues_separate_without_punctuation() -> None:
+    font = ImageFont.load_default(40)
+    captions = build_edited_captions(
+        [
+            {"start": 0, "end": 2, "text": "Ahoj"},
+            {"start": 2, "end": 4, "text": "světe"},
+            {"start": 4, "end": 6, "text": ""},
+        ],
+        font=font,
+        max_width=420,
+    )
+    assert [(c.start, c.end) for c in captions] == [(0, 2), (2, 4)]
+    assert [t for line in captions[0].lines for t, _ in line] == ["Ahoj"]
 
 
 def test_youtube_chapter_rules() -> None:

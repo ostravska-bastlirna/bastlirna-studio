@@ -11,7 +11,7 @@ export const RECORDING_TRANSITIONS = {
   AWAITING_REVIEW: ['PROCESSING', 'RENDERING', 'COMPLETED', 'CANCELLED'],
   RENDERING: ['AWAITING_REVIEW', 'COMPLETED', 'FAILED', 'CANCELLED'],
   FAILED: ['QUEUED'],
-  COMPLETED: [],
+  COMPLETED: ['PROCESSING'],
   CANCELLED: [],
 } as const satisfies Record<RecordingStatus, readonly RecordingStatus[]>;
 

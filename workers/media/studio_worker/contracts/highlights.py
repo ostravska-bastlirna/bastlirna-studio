@@ -12,6 +12,16 @@ class Keyword(RootModel[str]):
     root: Annotated[str, Field(max_length=40, min_length=1)]
 
 
+class Segment(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    start_sentence_id: Annotated[str, Field(alias="startSentenceId", pattern="^S[0-9]{4,}$")]
+    end_sentence_id: Annotated[str, Field(alias="endSentenceId", pattern="^S[0-9]{4,}$")]
+    start: Annotated[float, Field(ge=0.0)]
+    end: Annotated[float, Field(ge=0.0)]
+
+
 class Highlight(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -27,6 +37,7 @@ class Highlight(BaseModel):
     caption: Annotated[str, Field(max_length=2200)]
     keywords: Annotated[list[Keyword], Field(max_length=10)]
     selected: bool
+    segments: Annotated[list[Segment] | None, Field(max_length=30, min_length=1)] = None
 
 
 class Highlights(BaseModel):

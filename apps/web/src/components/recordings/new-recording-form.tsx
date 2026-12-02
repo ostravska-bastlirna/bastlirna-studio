@@ -4,7 +4,7 @@ import { useActionState, useId, type ReactNode } from 'react';
 
 import { useTranslations } from 'next-intl';
 
-import { PROCESSING_MODES, PROCESSING_PROFILES } from '@studio/contracts';
+import { PROCESSING_MODES, PROCESSING_PROFILES, REEL_MODES } from '@studio/contracts';
 
 import { createRecordingAction, type CreateRecordingState } from '@/app/recordings/new/actions';
 import { Button } from '@/components/ui/button';
@@ -248,6 +248,43 @@ export const NewRecordingForm = () => {
           ))}
         </div>
         {error('outputs') ? <p className="text-xs text-amber">[chyba] {error('outputs')}</p> : null}
+      </Group>
+
+      <Group title={t('reelSettings')}>
+        <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label={t('reelSettings')}>
+          {REEL_MODES.map((item) => (
+            <Choice
+              key={item}
+              type="radio"
+              name="reelMode"
+              value={item}
+              label={t(`reelModes.${item}.label`)}
+              hint={t(`reelModes.${item}.hint`)}
+              defaultChecked={(value('reelMode') ?? 'montage') === item}
+            />
+          ))}
+        </div>
+        <Field
+          name="reelCount"
+          label={t('reelCount')}
+          hint={t('reelCountHint')}
+          error={error('reelSettings')}
+        >
+          {({ id, describedBy, invalid }) => (
+            <input
+              id={id}
+              name="reelCount"
+              type="number"
+              min={1}
+              max={10}
+              step={1}
+              defaultValue={value('reelCount') ?? '1'}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              className={`${INPUT} sm:w-32`}
+            />
+          )}
+        </Field>
       </Group>
 
       <Group title={t('mode')}>

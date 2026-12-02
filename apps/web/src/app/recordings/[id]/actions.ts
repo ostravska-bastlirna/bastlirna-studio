@@ -2,7 +2,8 @@
 
 import { revalidatePath } from 'next/cache';
 
-import { stageNameSchema } from '@studio/contracts';
+import { reelSettingsSchema, stageNameSchema } from '@studio/contracts';
+import { z } from 'zod';
 import {
   approveReview,
   deleteRecording,
@@ -15,13 +16,17 @@ import {
   requestCancel,
   retryFailed,
   setHighlightSelected,
+  saveReelCaptions,
+  reviseReels,
 } from '@studio/db';
 
 import { requireViewer } from '@/lib/auth/viewer';
 import { writeDatabase } from '@/lib/data/database';
 import { parseRecordingId } from '@/lib/data/recordings';
 
-export type ActionResult = { error: 'invalid_state' | 'not_found' | 'no_reels_selected' } | null;
+export type ActionResult = {
+  error: 'invalid_state' | 'not_found' | 'no_reels_selected' | 'invalid_input';
+} | null;
 
 const run = async (
   recordingId: string,
@@ -117,6 +122,33 @@ export const selectHighlightAction = async (
         setHighlightSelected(writeDatabase(), id, highlightId, selected === true, actor);
       })
     : { error: 'not_found' as const };
+
+export const saveReelCaptionsAction = async (
+  recordingId: string,
+  highlightId: string,
+  texts: unknown,
+): Promise<ActionResult> => {
+  const parsed = z.array(z.string().trim().max(300)).max(1000).safeParse(texts);
+  if (!parsed.success || !HIGHLIGHT_ID.test(highlightId)) {
+    return { error: 'invalid_input' };
+  }
+
+  return run(recordingId, (id, actor) => {
+    saveReelCaptions(writeDatabase(), id, highlightId, parsed.data, actor);
+  });
+};
+
+export const reviseReelsAction = async (recordingId: string) =>
+  run(recordingId, (id, actor) => reviseReels(writeDatabase(), id, actor));
+
+export const changeReelSettingsAction = async (recordingId: string, settings: unknown) => {
+  const parsed = reelSettingsSchema.safeParse(settings);
+  if (!parsed.success) {
+    return { error: 'invalid_input' as const };
+  }
+
+  return run(recordingId, (id, actor) => reviseReels(writeDatabase(), id, actor, parsed.data));
+};
 
 /** Removes the recording and jobs immediately; the worker cleans storage asynchronously. */
 export const deleteAction = async (recordingId: string): Promise<ActionResult> => {

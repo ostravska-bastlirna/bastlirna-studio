@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 
 import { ProcessingView } from '@/components/processing/processing-view';
-import { listHighlights, listOutputs } from '@studio/db';
+import { getRecording, listHighlights, listOutputs } from '@studio/db';
 
 import { requireViewer } from '@/lib/auth/viewer';
 import { readDatabase } from '@/lib/data/database';
@@ -30,6 +30,8 @@ const RecordingPage = async ({ params }: RecordingPageProps) => {
       initialWorker={workerHealth()}
       outputs={listOutputs(readDatabase(), id)}
       highlights={listHighlights(readDatabase(), id)}
+      reelMode={getRecording(readDatabase(), id).input.reelSettings?.mode ?? 'sections'}
+      reelCount={getRecording(readDatabase(), id).input.reelSettings?.count ?? 3}
     />
   );
 };

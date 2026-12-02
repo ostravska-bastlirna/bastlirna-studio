@@ -55,33 +55,44 @@ def _check_reel(
         return problems
 
     clean = _resolve(ctx, read_manifest(ctx.workspace, "audio.json")["path"])
-    reel_audio = decode_audio(
-        ctx, path, work / f"{reel['id']}.f32", duration=min(reel["duration"], 20)
-    )
-    main = decode_audio(
-        ctx,
-        clean,
-        work / f"{reel['id']}-main.f32",
-        start=reel["start"] - 0.5,
-        duration=min(reel["duration"], 20) + 1,
-    )
-    lag = best_lag(main, reel_audio, ANALYSIS_RATE).lag - min(0.5, reel["start"])
-    if abs(lag) > 0.001:
-        problems.append(f"reel audio is {lag * 1000:.1f} ms off the main audio")
-    if camera_offset is not None:
-        offset, scale, camera_path = camera_offset
-        source_time = (reel["start"] - offset) / scale
-        if source_time > 0.5:
-            camera = decode_audio(
-                ctx,
-                camera_path,
-                work / f"{reel['id']}-camera.f32",
-                start=source_time - 0.5,
-                duration=min(reel["duration"], 20) + 1,
+    spans = reel.get("segments") or [{"start": reel["start"], "end": reel["end"], "offset": 0}]
+    for number, span in enumerate(spans):
+        length = min(span["end"] - span["start"], 20)
+        reel_audio = decode_audio(
+            ctx,
+            path,
+            work / f"{reel['id']}-{number}.f32",
+            start=span["offset"],
+            duration=length,
+        )
+        main = decode_audio(
+            ctx,
+            clean,
+            work / f"{reel['id']}-main.f32",
+            start=max(0, span["start"] - 0.5),
+            duration=length + 1,
+        )
+        lag = best_lag(main, reel_audio, ANALYSIS_RATE).lag - min(0.5, span["start"])
+        if abs(lag) > 0.001:
+            problems.append(
+                f"reel part {number + 1} audio is {lag * 1000:.1f} ms off the main audio"
             )
-            camera_lag = best_lag(camera, reel_audio, ANALYSIS_RATE).lag - 0.5
-            if abs(camera_lag) > FRAME:
-                problems.append(f"camera is {camera_lag * 1000:.0f} ms out of sync")
+        if camera_offset is not None:
+            offset, scale, camera_path = camera_offset
+            source_time = (span["start"] - offset) / scale
+            if source_time > 0.5:
+                camera = decode_audio(
+                    ctx,
+                    camera_path,
+                    work / f"{reel['id']}-camera.f32",
+                    start=source_time - 0.5,
+                    duration=length + 1,
+                )
+                camera_lag = best_lag(camera, reel_audio, ANALYSIS_RATE).lag - 0.5
+                if abs(camera_lag) > FRAME:
+                    problems.append(
+                        f"camera part {number + 1} is {camera_lag * 1000:.0f} ms out of sync"
+                    )
     for leftover in work.glob("*.f32"):
         leftover.unlink()
     return problems

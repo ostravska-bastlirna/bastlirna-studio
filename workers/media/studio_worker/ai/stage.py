@@ -25,12 +25,29 @@ def main_duration(ctx: StageContext) -> float:
 
 
 def ai_editorial(ctx: StageContext, services: StageServices) -> None:
+    from studio_worker.pipeline.revision import restore, revision
+
+    if revision(ctx) is True:
+        if not restore(
+            ctx,
+            services,
+            "metadata",
+            "highlights.validated.json",
+            target="highlights.json",
+            required=False,
+        ):
+            restore(ctx, services, "metadata", "highlights.json")
+        restore(ctx, services, "metadata", "chapters.json")
+        restore(ctx, services, "metadata", "youtube.json", required=False)
+        restore(ctx, services, "metadata", "ai.json", required=False)
+        return
     if services.llm is None or services.ai is None:
         raise StageError("ai_not_configured", "AI_PROVIDER is not configured", retryable=False)
     work = work_dir(ctx.workspace)
     transcript = json.loads((work / "transcript.json").read_text(encoding="utf-8"))
     _, recording = recording_profile(ctx)
     duration = main_duration(ctx)
+    reel_settings = recording.get("reelSettings") or {}
     inputs = EditorialInputs(
         transcript=transcript,
         main_duration=duration,
@@ -40,7 +57,10 @@ def ai_editorial(ctx: StageContext, services: StageServices) -> None:
         automatic=recording.get("mode") == "automatic",
         reel_min=ctx.settings.reel_min_seconds,
         reel_max=ctx.settings.reel_max_seconds,
-        reels_count=services.ai.reels_count if "reels" in recording.get("outputs", []) else 0,
+        reels_count=int(reel_settings.get("count", services.ai.reels_count))
+        if "reels" in recording.get("outputs", [])
+        else 0,
+        reel_mode=str(reel_settings.get("mode", "sections")),
         chunk_chars=services.ai.chunk_chars,
         max_retries=services.ai.max_retries,
     )

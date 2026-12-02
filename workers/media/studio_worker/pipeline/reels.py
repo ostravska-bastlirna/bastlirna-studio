@@ -17,9 +17,21 @@ from typing import Any
 from PIL import Image, ImageDraw
 
 from studio_worker.jobs.db import connect
-from studio_worker.jobs.highlights import selected_ids, store_candidates
+from studio_worker.jobs.highlights import (
+    caption_override,
+    selected_ids,
+    store_candidates,
+    store_caption_track,
+)
 from studio_worker.jobs.queue import Progress
-from studio_worker.pipeline.captions import BOX, TEXT, build_captions, load_font, render_caption
+from studio_worker.pipeline.captions import (
+    BOX,
+    TEXT,
+    build_captions,
+    build_edited_captions,
+    load_font,
+    render_caption,
+)
 from studio_worker.pipeline.composition import BACKGROUND
 from studio_worker.pipeline.inputs import _relative, _resolve, recording_profile
 from studio_worker.pipeline.media import ffmpeg
@@ -125,7 +137,12 @@ def _render_reel(
     clean: Path,
     speaker: str,
     quality: Quality,
+    edited_cues: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    if highlight.get("segments"):
+        return _render_montage(
+            ctx, highlight, sources, transcript, clean, speaker, quality, edited_cues
+        )
     start, end = float(highlight["start"]), float(highlight["end"])
     duration = round((end - start) * FPS) / FPS
     segment = Segment(main_start=start, main_end=start + duration, video_start=0.0)
@@ -143,6 +160,10 @@ def _render_reel(
         seek, length, lead = window
         inputs += ["-ss", f"{seek:.6f}", "-t", f"{length:.6f}", "-i", str(source.path)]
         video_sources.append((len(video_sources), role, source, lead))
+    if not video_sources:
+        raise StageError(
+            "invalid_input", "no video covers the selected reel range", retryable=False
+        )
     audio_input = len(video_sources)
     inputs += ["-ss", f"{start:.6f}", "-t", f"{duration:.6f}", "-i", str(clean)]
     bar = folder / "bar.png"
@@ -151,10 +172,21 @@ def _render_reel(
     bar_input = audio_input + 1
 
     font = load_font()
-    captions = build_captions(
-        _words(transcript, start, end), offset=start, font=font, max_width=SAFE_TEXT_WIDTH,
-        keywords=highlight.get("keywords", []),
-    )  # fmt: skip
+    if edited_cues is not None:
+        captions = build_edited_captions(
+            edited_cues,
+            font=font,
+            max_width=SAFE_TEXT_WIDTH,
+            keywords=highlight.get("keywords", []),
+        )
+    else:
+        captions = build_captions(
+            _words(transcript, start, end),
+            offset=start,
+            font=font,
+            max_width=SAFE_TEXT_WIDTH,
+            keywords=highlight.get("keywords", []),
+        )
     caption_inputs: list[tuple[int, float, float, int, int]] = []
     widths: list[int] = []
     for number, caption in enumerate(captions):
@@ -195,11 +227,125 @@ def _render_reel(
         "width": int(WIDTH * quality.scale),
         "height": int(HEIGHT * quality.scale),
         "captions": len(captions),
+        "caption_cues": [
+            {
+                "start": c.start,
+                "end": min(c.end, duration),
+                "text": " ".join(t for line in c.lines for t, _ in line),
+            }
+            for c in captions
+        ],
         "max_caption_lines": max((len(c.lines) for c in captions), default=0),
         "max_caption_width": max(widths, default=0),
         "layout": "screen_camera"
         if any(r == "screen" for _, r, _, _ in video_sources)
         else "camera",
+    }
+
+
+def _render_montage(
+    ctx: StageContext,
+    highlight: dict[str, Any],
+    sources: list[tuple[str, Alignment]],
+    transcript: dict[str, Any],
+    clean: Path,
+    speaker: str,
+    quality: Quality,
+    edited_cues: list[dict[str, Any]] | None,
+) -> dict[str, Any]:
+    # Render video parts with the existing framing/caption pipeline; assemble clean
+    # source audio separately so AAC priming never accumulates at the cuts.
+    part_quality = Quality(quality.name, quality.scale, quality.crf, f"{quality.folder}-parts")
+    parts: list[dict[str, Any]] = []
+    offset = 0.0
+    for number, span in enumerate(highlight["segments"], start=1):
+        ctx.check_cancelled()
+        duration = round((span["end"] - span["start"]) * FPS) / FPS
+        cues = (
+            None
+            if edited_cues is None
+            else [
+                {
+                    "start": max(0, c["start"] - offset),
+                    "end": min(duration, c["end"] - offset),
+                    "text": c["text"],
+                }
+                for c in edited_cues
+                if c["end"] > offset and c["start"] < offset + duration
+            ]
+        )
+        item = {
+            **{k: v for k, v in highlight.items() if k != "segments"},
+            **span,
+            "id": f"{highlight['id']}-{number:02d}",
+        }
+        part = _render_reel(ctx, item, sources, transcript, clean, speaker, part_quality, cues)
+        parts.append({**part, "offset": offset})
+        offset += part["duration"]
+    folder = work_dir(ctx.workspace) / quality.folder / highlight["id"]
+    folder.mkdir(parents=True, exist_ok=True)
+    listing = folder / "parts.txt"
+    # File paths contain only worker-controlled recording/highlight IDs and slugs.
+    listing.write_text(
+        "".join(f"file '{_resolve(ctx, p['path'])}'\n" for p in parts), encoding="utf-8"
+    )
+    audio = []
+    for i, part in enumerate(parts):
+        audio.append(
+            f"[1:a]atrim=start={part['start']:.6f}:duration={part['duration']:.6f},"
+            f"asetpts=PTS-STARTPTS[a{i}]"
+        )
+    audio.append(
+        "".join(f"[a{i}]" for i in range(len(parts))) + f"concat=n={len(parts)}:v=0:a=1[audio]"
+    )
+    output_dir = ctx.workspace / "output" / quality.folder if quality is FULL else folder.parent
+    output_dir.mkdir(parents=True, exist_ok=True)
+    output = output_dir / f"{highlight['id'].lower()}-{highlight['slug']}.mp4"
+    ffmpeg(
+        ctx,
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        str(listing),
+        "-i",
+        str(clean),
+        "-filter_complex",
+        ";".join(audio),
+        "-map",
+        "0:v",
+        "-map",
+        "[audio]",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "160k",
+        "-ac",
+        "2",
+        "-movflags",
+        "+faststart",
+        str(output),
+        log_name=f"{quality.name}-{highlight['id']}",
+    )
+    return {
+        **parts[0],
+        "id": highlight["id"],
+        "slug": highlight["slug"],
+        "path": _relative(ctx, output),
+        "end": parts[-1]["end"],
+        "duration": offset,
+        "segments": [{"start": p["start"], "end": p["end"], "offset": p["offset"]} for p in parts],
+        "captions": sum(p["captions"] for p in parts),
+        "caption_cues": [
+            {**c, "start": c["start"] + p["offset"], "end": c["end"] + p["offset"]}
+            for p in parts
+            for c in p["caption_cues"]
+        ],
+        "max_caption_lines": max(p["max_caption_lines"] for p in parts),
+        "max_caption_width": max(p["max_caption_width"] for p in parts),
     }
 
 
@@ -222,12 +368,15 @@ def _reel_sources(ctx: StageContext) -> list[tuple[str, Alignment]]:
 
 def _run(ctx: StageContext, services: StageServices, quality: Quality, only_selected: bool) -> None:
     candidates = read_manifest(ctx.workspace, "highlights.validated.json")["highlights"]
+    conn = connect(ctx.settings.database_path)
+    try:
+        chosen_ids = selected_ids(conn, ctx.claim.recording_id)
+        edits = {h["id"]: caption_override(conn, ctx.claim.recording_id, h) for h in candidates}
+    finally:
+        conn.close()
+    if chosen_ids is not None:
+        candidates = [{**h, "selected": h["id"] in chosen_ids} for h in candidates]
     if only_selected:
-        conn = connect(ctx.settings.database_path)
-        try:
-            chosen_ids = selected_ids(conn, ctx.claim.recording_id)
-        finally:
-            conn.close()
         # Without stored candidates (older recordings) the AI proposal decides.
         chosen = [
             h
@@ -246,10 +395,17 @@ def _run(ctx: StageContext, services: StageServices, quality: Quality, only_sele
     _, recording = recording_profile(ctx)
     speaker = str(recording.get("speakerName") or "")
     sources = _reel_sources(ctx)
+    if only_selected:
+        # A revision can deselect clips or change the output count. Persist must not
+        # republish MP4s left by the previous render.
+        for stale in (ctx.workspace / "output" / quality.folder).glob("*.mp4"):
+            stale.unlink()
     results = []
     for number, highlight in enumerate(chosen, start=1):
         ctx.check_cancelled()
-        result = _render_reel(ctx, highlight, sources, transcript, clean, speaker, quality)
+        result = _render_reel(
+            ctx, highlight, sources, transcript, clean, speaker, quality, edits.get(highlight["id"])
+        )
         if quality is PREVIEW:
             # Reviewers watch previews in the web app before any final render exists.
             path = _resolve(ctx, result["path"])
@@ -264,6 +420,8 @@ def _run(ctx: StageContext, services: StageServices, quality: Quality, only_sele
         # selection; the reels stage reads it back.
         conn = connect(ctx.settings.database_path)
         try:
+            for highlight, result in zip(chosen, results, strict=True):
+                store_caption_track(conn, ctx.claim.recording_id, highlight, result["caption_cues"])
             store_candidates(
                 conn, ctx.claim.recording_id, chosen, {r["id"]: r["key"] for r in results}
             )

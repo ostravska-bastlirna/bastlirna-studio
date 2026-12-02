@@ -18,6 +18,11 @@ export const REQUESTED_OUTPUTS = [
 
 export const processingProfileSchema = z.enum(PROCESSING_PROFILES);
 export const processingModeSchema = z.enum(PROCESSING_MODES);
+export const REEL_MODES = ['montage', 'sections'] as const;
+export const reelSettingsSchema = z.strictObject({
+  mode: z.enum(REEL_MODES),
+  count: z.number().int().min(1).max(10),
+});
 export const requestedOutputSchema = z.enum(REQUESTED_OUTPUTS);
 
 const trimmedText = (max: number) => z.string().trim().min(1).max(max);
@@ -34,6 +39,8 @@ export const recordingInputSchema = z.strictObject({
   consentConfirmed: z.literal(true),
   profile: processingProfileSchema,
   mode: processingModeSchema,
+  // Absent on legacy recordings: retain their standalone sections and server count.
+  reelSettings: reelSettingsSchema.optional(),
   outputs: z
     .array(requestedOutputSchema)
     .min(1)

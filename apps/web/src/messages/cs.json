@@ -165,7 +165,20 @@
       "invalid": "Zkontroluj tuto hodnotu.",
       "summary": "Formulář má chyby, oprav označená pole."
     },
-    "editing": "přepis a střih"
+    "editing": "přepis a střih",
+    "reelSettings": "Jak sestříhat reels",
+    "reelCount": "Počet výsledných reels",
+    "reelCountHint": "Výchozí je jeden výstup. Zadej 1–10. Každý reel má 30–60 sekund; pokud není dost silných momentů, bude potřeba kontrola.",
+    "reelModes": {
+      "montage": {
+        "label": "Nejlepší momenty do jednoho reelu",
+        "hint": "Sestřih krátkých momentů z různých míst videa. Při vyšším počtu vznikne více takových sestřihů."
+      },
+      "sections": {
+        "label": "Samostatné tematické pasáže",
+        "hint": "Každý reel je jedna souvislá pasáž k jednomu tématu. Počet určuje, kolik návrhů se předvybere."
+      }
+    }
   },
   "upload": {
     "title": "nahrání souborů",
@@ -485,12 +498,13 @@
     "errors": {
       "invalid_state": "Stav nahrávky se mezitím změnil. Obnov stránku.",
       "not_found": "Nahrávka neexistuje.",
-      "no_reels_selected": "Vyber aspoň jednu pasáž na reel, jinak by se žádný nevyrenderoval."
+      "no_reels_selected": "Vyber aspoň jednu pasáž na reel, jinak by se žádný nevyrenderoval.",
+      "invalid_input": "Neplatný text nebo změněná data. Obnov stránku a zkontroluj zadání."
     }
   },
   "reels": {
     "title": "pasáže na reels",
-    "hint": "AI předvybrala nejlepší pasáže. Po schválení se vyrenderují jen vybrané.",
+    "hint": "Každá karta představuje jeden výsledný reel. Vyber, které se mají vyrenderovat.",
     "locked": "Výběr jde měnit jen během kontroly.",
     "selected": "vybráno",
     "skipped": "nevybráno",
@@ -498,8 +512,21 @@
     "unselect": "Nevybírat",
     "noPreview": "Náhled není k dispozici.",
     "previewLabel": "Náhled pasáže {title}",
-    "count": "vybráno {selected} z {total}",
-    "changedBy": "poslední změna: {who}"
+    "count": "k exportu {selected} z {total} návrhů",
+    "changedBy": "poslední změna: {who}",
+    "montageHint": "Každá karta je jeden sestřih z několika krátkých momentů. Mezery mezi pasážemi se přeskočí.",
+    "editCaptions": "Upravit titulky",
+    "captionHint": "Oprav text. Časování zůstane stejné. Prázdný text titulek skryje. Uložení obnoví náhledy a vrátí nahrávku do ruční kontroly.",
+    "saveCaptions": "Uložit a obnovit náhledy",
+    "cancelEdit": "Zavřít bez uložení",
+    "captionText": "Titulek {number}",
+    "revise": "Obnovit náhledy a výběr",
+    "reviseHint": "Pro změnu výběru obnov náhledy. Hotové výstupy se přegenerují až po schválení kontroly.",
+    "settingsTitle": "Změnit sestřih reels",
+    "regenerate": "Znovu vybrat momenty a vytvořit náhledy",
+    "regenerateHint": "Změna režimu nebo počtu spustí nový AI výběr ze stejné nahrávky. Opravy titulků původního sestřihu se zruší.",
+    "parts": "pasáže ve zdrojovém videu",
+    "duration": "výsledná délka {seconds} s"
   },
   "outputs": {
     "title": "výstupy",

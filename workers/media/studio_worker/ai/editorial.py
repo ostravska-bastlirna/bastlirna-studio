@@ -13,10 +13,12 @@ or validated, the result is marked `review_required` instead of guessing.
 
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
+from bisect import bisect_right
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
@@ -50,6 +52,7 @@ class EditorialInputs:
     reels_count: int
     chunk_chars: int
     max_retries: int
+    reel_mode: str = "sections"
 
 
 @dataclass
@@ -252,6 +255,13 @@ def run_editorial(inputs: EditorialInputs, provider: LLMProvider) -> EditorialRe
     qa_start: str | None = None
 
     chunks = chunk_sentences(transcript.sentences, inputs.chunk_chars)
+    # Montage moments are short, independently understandable building blocks. The
+    # final duration applies to their sum, never to the gaps between them.
+    candidate_inputs = (
+        replace(inputs, reel_min=5, reel_max=min(15, inputs.reel_max))
+        if inputs.reel_mode == "montage"
+        else inputs
+    )
     for index, chunk in enumerate(chunks):
         analysis = _ask(
             provider,
@@ -261,8 +271,9 @@ def run_editorial(inputs: EditorialInputs, provider: LLMProvider) -> EditorialRe
                 chunk,
                 vocabulary=inputs.vocabulary,
                 instructions=inputs.instructions,
-                reel_min=inputs.reel_min,
-                reel_max=inputs.reel_max,
+                reel_min=candidate_inputs.reel_min,
+                reel_max=candidate_inputs.reel_max,
+                montage=inputs.reel_mode == "montage",
             ),
             purpose=f"chunk {index + 1}/{len(chunks)}",
             retries=inputs.max_retries,
@@ -284,7 +295,7 @@ def run_editorial(inputs: EditorialInputs, provider: LLMProvider) -> EditorialRe
             else:
                 result.warnings.append("a Q&A start in the first 60 % of the talk was ignored")
         for proposed in analysis.candidates:
-            candidate, problem = _check_candidate(proposed, transcript, inputs)
+            candidate, problem = _check_candidate(proposed, transcript, candidate_inputs)
             if candidate is None:
                 result.warnings.append(f"clip candidate dropped: {problem}")
                 continue
@@ -386,6 +397,9 @@ def _highlights(
 ) -> None:
     order = {cid: rank for rank, cid in enumerate(plan.ranking)} if plan else {}
     ranked = sorted(labelled, key=lambda item: (order.get(item[0], len(order) + 1), item[2]))
+    if inputs.reel_mode == "montage":
+        _montages(result, [item for item in ranked if item[0] in order], inputs)
+        return
     used: set[str] = set()
     for rank, (_cid, candidate, start, end) in enumerate(ranked):
         number = len(result.highlights) + 1
@@ -407,6 +421,86 @@ def _highlights(
                 "keywords": [k.strip() for k in candidate.keywords if k.strip()][:10],
                 # The best ones are preselected in both modes; review lets people change it.
                 "selected": rank < inputs.reels_count,
+            }
+        )
+
+
+def _montages(
+    result: EditorialResult,
+    ranked: list[tuple[str, Candidate, float, float]],
+    inputs: EditorialInputs,
+) -> None:
+    remaining = list(ranked)
+    for number in range(1, inputs.reels_count + 1):
+        parts: list[tuple[str, Candidate, float, float]] = []
+        duration = 0.0
+        available = sum(end - start for _, _, start, end in remaining)
+        outputs_left = inputs.reels_count - number + 1
+        budget = min(inputs.reel_max, available - inputs.reel_min * (outputs_left - 1))
+        if available < inputs.reel_min * outputs_left:
+            budget = inputs.reel_max
+        # Bounded subset search in milliseconds: greedy packing can strand usable
+        # moments (13+12 fits 25 s, whereas 13+10+7 fills a 30 s reel exactly).
+        limit = math.floor(budget * 1000 + 1e-6)
+        # Keep a duration table for each prefix ordered by source end. A new range
+        # extends only the compatible prefix, so equal-duration alternatives with
+        # different overlap constraints cannot erase a valid combination.
+        ordered = sorted(enumerate(remaining), key=lambda item: (item[1][3], item[0]))
+        ends = [item[3] for _, item in ordered]
+        prefixes: list[dict[int, tuple[int, ...]]] = [{0: ()}]
+        for position, (i, (_, _, start, end)) in enumerate(ordered):
+            choices = prefixes[-1].copy()
+            compatible = bisect_right(ends, start, hi=position)
+            length = math.ceil((end - start) * 1000 - 1e-6)
+            for total, indices in prefixes[compatible].items():
+                target = total + length
+                if target > limit:
+                    continue
+                chosen = tuple(sorted((*indices, i)))
+                if target not in choices or chosen < choices[target]:
+                    choices[target] = chosen
+            prefixes.append(choices)
+        choices = prefixes[-1]
+        feasible = [
+            total
+            for total, indices in choices.items()
+            if inputs.reel_min
+            <= sum(remaining[j][3] - remaining[j][2] for j in indices)
+            <= min(budget, inputs.reel_max)
+        ]
+        best_total = max(feasible, default=0)
+        parts = [remaining[i] for i in choices[best_total]]
+        duration = sum(end - start for _, _, start, end in parts)
+        if duration < inputs.reel_min:
+            if number <= inputs.reels_count:
+                result.review_reasons.append("not enough strong moments for the requested montages")
+            break
+        remaining = [item for item in remaining if item not in parts]
+        best = parts[0][1]
+        parts.sort(key=lambda item: item[2])
+        segments = [
+            {
+                "startSentenceId": c.start_sentence,
+                "endSentenceId": c.end_sentence,
+                "start": start,
+                "end": end,
+            }
+            for _, c, start, end in parts
+        ]
+        result.highlights.append(
+            {
+                "id": f"H{number:02d}",
+                "slug": f"{slugify(best.title, 'vyber')}-{number}",
+                "startSentenceId": segments[0]["startSentenceId"],
+                "endSentenceId": segments[-1]["endSentenceId"],
+                "start": segments[0]["start"],
+                "end": segments[-1]["end"],
+                "segments": segments,
+                "hook": best.hook.strip(),
+                "title": best.title.strip(),
+                "caption": best.why.strip(),
+                "keywords": list(dict.fromkeys(k for _, c, _, _ in parts for k in c.keywords))[:10],
+                "selected": True,
             }
         )
 

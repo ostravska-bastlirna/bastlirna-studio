@@ -13,6 +13,14 @@ class VocabularyItem(RootModel[str]):
     root: Annotated[str, Field(max_length=100, min_length=1)]
 
 
+class ReelSettings(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    mode: Literal["montage", "sections"]
+    count: Annotated[int, Field(ge=1, le=10)]
+
+
 class Recording(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -30,6 +38,7 @@ class Recording(BaseModel):
     consent_confirmed: Annotated[Literal[True], Field(alias="consentConfirmed")]
     profile: Literal["camera_mic", "camera_mic_screen", "single_video"]
     mode: Literal["review", "automatic"]
+    reel_settings: Annotated[ReelSettings | None, Field(alias="reelSettings")] = None
     outputs: Annotated[
         list[
             Literal[

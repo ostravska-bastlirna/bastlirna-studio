@@ -7,10 +7,19 @@ import { useRouter } from 'next/navigation';
 
 import type { HighlightView } from '@studio/db';
 
-import { selectHighlightAction } from '@/app/recordings/[id]/actions';
+import { reviseReelsAction, selectHighlightAction } from '@/app/recordings/[id]/actions';
+import { ReelCaptionEditor } from './reel-caption-editor';
+import { ReelRevisionSettings } from './reel-revision-settings';
 import { Button } from '@/components/ui/button';
 
-type ReelPickerProps = { recordingId: string; highlights: HighlightView[]; editable: boolean };
+type ReelPickerProps = {
+  recordingId: string;
+  highlights: HighlightView[];
+  editable: boolean;
+  revisionAllowed?: boolean;
+  reelMode?: 'montage' | 'sections';
+  reelCount?: number;
+};
 
 const clock = (seconds: number): string => {
   const whole = Math.max(0, Math.round(seconds));
@@ -26,7 +35,14 @@ const clock = (seconds: number): string => {
  * Reel candidates with their half-size previews. During review organizers choose which
  * ones the reels stage renders; afterwards the list only shows what was chosen.
  */
-export const ReelPicker = ({ recordingId, highlights, editable }: ReelPickerProps) => {
+export const ReelPicker = ({
+  recordingId,
+  highlights,
+  editable,
+  revisionAllowed = false,
+  reelMode = 'sections',
+  reelCount = 1,
+}: ReelPickerProps) => {
   const t = useTranslations();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -61,13 +77,36 @@ export const ReelPicker = ({ recordingId, highlights, editable }: ReelPickerProp
         </p>
       </div>
       <p className="max-w-[70ch] text-xs text-muted">
-        {editable ? t('reels.hint') : t('reels.locked')}
+        {editable
+          ? t(reelMode === 'montage' ? 'reels.montageHint' : 'reels.hint')
+          : t('reels.locked')}
       </p>
+      {revisionAllowed ? (
+        <div className="flex flex-col gap-3">
+          <p className="text-xs text-muted">{t('reels.reviseHint')}</p>
+          <Button
+            tone="quiet"
+            disabled={pending}
+            onClick={() =>
+              start(async () => {
+                const result = await reviseReelsAction(recordingId);
+                setError(result ? t(`actions.errors.${result.error}`) : null);
+                router.refresh();
+              })
+            }
+          >
+            {t('reels.revise')}
+          </Button>
+        </div>
+      ) : null}
+      {editable || revisionAllowed ? (
+        <ReelRevisionSettings recordingId={recordingId} mode={reelMode} count={reelCount} />
+      ) : null}
       <ul className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
         {highlights.map((item) => (
           <li
             key={item.id}
-            className={`flex flex-col gap-3 border p-3 ${item.selected ? 'border-azure' : 'border-line'}`}
+            className={`flex flex-col gap-3 border p-3 has-[form]:sm:col-span-2 has-[form]:xl:col-span-3 ${item.selected ? 'border-azure' : 'border-line'}`}
           >
             {item.previewArtifactId ? (
               <video
@@ -85,13 +124,38 @@ export const ReelPicker = ({ recordingId, highlights, editable }: ReelPickerProp
                 [{item.selected ? t('reels.selected') : t('reels.skipped')}]
               </span>
               <span className="text-muted tabular-nums">
-                {item.id} · {clock(item.start)}–{clock(item.end)}
+                {item.id}
+                {item.segments?.length ? '' : ` · ${clock(item.start)}–${clock(item.end)}`}
               </span>
             </p>
+            {item.segments?.length ? (
+              <div className="text-xs text-muted">
+                <p>
+                  {t('reels.duration', {
+                    seconds: Math.round(
+                      item.segments.reduce((sum, part) => sum + part.end - part.start, 0),
+                    ),
+                  })}
+                </p>
+                <p>
+                  {t('reels.parts')}:{' '}
+                  {item.segments
+                    .map((part) => `${clock(part.start)}–${clock(part.end)}`)
+                    .join(', ')}
+                </p>
+              </div>
+            ) : null}
             <p className="text-sm text-ink">{item.title}</p>
             <p className="text-xs text-muted">{item.hook}</p>
             {item.updatedBy ? (
               <p className="text-xs text-muted">{t('reels.changedBy', { who: item.updatedBy })}</p>
+            ) : null}
+            {(editable || revisionAllowed) && item.captionCues?.length ? (
+              <ReelCaptionEditor
+                recordingId={recordingId}
+                highlightId={item.id}
+                cues={item.captionCues}
+              />
             ) : null}
             {editable ? (
               <Button

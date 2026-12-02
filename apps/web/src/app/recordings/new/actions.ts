@@ -68,11 +68,16 @@ export const createRecordingAction = async (
     editorialInstructions: text(form, 'editorialInstructions'),
     profile: text(form, 'profile'),
     mode: text(form, 'mode'),
+    reelMode: text(form, 'reelMode') || 'montage',
+    reelCount: text(form, 'reelCount') || '1',
     outputs: form.getAll('outputs').filter((item): item is string => typeof item === 'string'),
     consentConfirmed: form.get('consentConfirmed') === 'on' ? 'on' : '',
   };
   const parsed = recordingInputSchema.safeParse({
-    ...values,
+    ...Object.fromEntries(
+      Object.entries(values).filter(([key]) => !['reelMode', 'reelCount'].includes(key)),
+    ),
+    reelSettings: { mode: values.reelMode, count: Number(values.reelCount) },
     talkDescription: optional(values.talkDescription),
     editorialInstructions: optional(values.editorialInstructions),
     vocabulary: vocabulary(values.vocabulary),

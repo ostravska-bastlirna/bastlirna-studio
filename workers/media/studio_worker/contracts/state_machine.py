@@ -48,7 +48,7 @@ RECORDING_TRANSITIONS: Final[dict[str, frozenset[str]]] = {
     "AWAITING_REVIEW": frozenset(("PROCESSING", "RENDERING", "COMPLETED", "CANCELLED")),
     "RENDERING": frozenset(("AWAITING_REVIEW", "COMPLETED", "FAILED", "CANCELLED")),
     "FAILED": frozenset(("QUEUED",)),
-    "COMPLETED": frozenset(()),
+    "COMPLETED": frozenset(("PROCESSING",)),
     "CANCELLED": frozenset(()),
 }
 

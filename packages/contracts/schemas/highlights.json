@@ -61,6 +61,39 @@
           },
           "selected": {
             "type": "boolean"
+          },
+          "segments": {
+            "minItems": 1,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "startSentenceId": {
+                  "type": "string",
+                  "pattern": "^S[0-9]{4,}$"
+                },
+                "endSentenceId": {
+                  "type": "string",
+                  "pattern": "^S[0-9]{4,}$"
+                },
+                "start": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "startSentenceId",
+                "endSentenceId",
+                "start",
+                "end"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [

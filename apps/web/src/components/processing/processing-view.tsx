@@ -34,6 +34,8 @@ type ProcessingViewProps = {
   initialWorker: WorkerHealthView;
   outputs: ArtifactView[];
   highlights: HighlightView[];
+  reelMode?: 'montage' | 'sections';
+  reelCount?: number;
 };
 
 const ACTIVE_STATUSES = new Set(['QUEUED', 'PROCESSING', 'RENDERING']);
@@ -86,6 +88,8 @@ export const ProcessingView = ({
   initialWorker,
   outputs,
   highlights,
+  reelMode = 'sections',
+  reelCount = 3,
 }: ProcessingViewProps) => {
   const t = useTranslations();
   const { view, events, worker, status } = useRecordingStream(
@@ -242,6 +246,9 @@ export const ProcessingView = ({
             recordingId={view.id}
             highlights={highlights}
             editable={view.status === 'AWAITING_REVIEW'}
+            revisionAllowed={['COMPLETED', 'FAILED'].includes(view.status)}
+            reelMode={reelMode}
+            reelCount={reelCount}
           />
 
           <TerminalWindow

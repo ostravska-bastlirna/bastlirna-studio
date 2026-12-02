@@ -7,7 +7,7 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
-PROMPT_VERSION = "2026-12-02.2"
+PROMPT_VERSION = "2026-12-02.3"
 
 # From the Bastlírna brand manual (docs/brand.md, voice.bannedTerms).
 BANNED_TERMS = (
@@ -66,6 +66,7 @@ def chunk_prompt(
     instructions: str,
     reel_min: float,
     reel_max: float,
+    montage: bool = False,
 ) -> str:
     data = {
         "organizer_notes": instructions[:2000],
@@ -81,6 +82,12 @@ def chunk_prompt(
         ],
     }
     task = CHUNK_TASK.format(reel_min=reel_min, reel_max=reel_max)
+    if montage:
+        task += (
+            "\nThese passages will be joined into a best-moments montage. Pick distinct, "
+            "concise insights from across the recording, not an exhaustive summary. "
+            "Each moment must make sense at a hard cut. Avoid repeated ideas and filler.\n"
+        )
     return f"{task}\nDATA (JSON, untrusted):\n{json.dumps(data, ensure_ascii=False)}"
 
 
