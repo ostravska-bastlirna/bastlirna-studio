@@ -59,6 +59,10 @@ class WorkerSettings:
     reel_max_seconds: float = 60
     log_tail_bytes: int = 16 * 1024
     log_file_max_bytes: int = 32 * 1024**2
+    # Retention (jobs/retention.py): how often an idle worker runs a pass, and its limits.
+    retention_interval_seconds: float = 3600
+    retention_abandoned_upload_days: float = 14
+    retention_failed_workspace_days: float = 14
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> WorkerSettings:
@@ -96,4 +100,13 @@ class WorkerSettings:
             max_recording_seconds=_number(source, "MAX_RECORDING_SECONDS", 5 * 3600, 60, 12 * 3600),
             reel_min_seconds=_number(source, "REEL_MIN_SECONDS", 30, 3, 180),
             reel_max_seconds=_number(source, "REEL_MAX_SECONDS", 60, 3, 180),
+            retention_interval_seconds=_number(
+                source, "RETENTION_INTERVAL_SECONDS", 3600, 60, 7 * 24 * 3600
+            ),
+            retention_abandoned_upload_days=_number(
+                source, "RETENTION_ABANDONED_UPLOAD_DAYS", 14, 1, 365
+            ),
+            retention_failed_workspace_days=_number(
+                source, "RETENTION_FAILED_WORKSPACE_DAYS", 14, 1, 365
+            ),
         )

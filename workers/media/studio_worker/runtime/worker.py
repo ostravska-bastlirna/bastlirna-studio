@@ -28,6 +28,7 @@ from studio_worker.jobs.queue import (
     recover_expired,
     release,
 )
+from studio_worker.jobs.retention import BucketClient, RetentionPolicy, run_retention
 from studio_worker.jobs.status import report_worker, touch_worker
 from studio_worker.pipeline.gate import automatic_review_blockers
 from studio_worker.runtime.admission import Probes, check_admission
@@ -146,8 +147,12 @@ class Worker:
         stages: StageRegistry = DEFAULT_STAGES,
         probes: Probes | None = None,
         scheduler: SchedulerClient | None = None,
+        bucket: tuple[BucketClient, str] | None = None,
     ) -> None:
         self.settings = settings
+        self.bucket = bucket
+        # First pass right after start, then every retention_interval_seconds while idle.
+        self._retention_due = 0.0
         self.stages = stages
         self.probes = probes
         self.scheduler = scheduler
@@ -163,6 +168,7 @@ class Worker:
             log.info("worker started", extra={"worker_id": self.settings.worker_id})
             while not stop.is_set():
                 if not self.run_once(conn, stop):
+                    self.maybe_run_retention(conn)
                     stop.wait(self.settings.poll_seconds)
             log.info("worker stopped", extra={"worker_id": self.settings.worker_id})
         finally:
@@ -212,6 +218,28 @@ class Worker:
         finally:
             if lease_id is not None and self.scheduler is not None:
                 self.scheduler.release(lease_id)
+
+    def maybe_run_retention(self, conn: sqlite3.Connection, now: float | None = None) -> bool:
+        """Runs a retention pass when one is due; only called while no stage runs here."""
+        moment = time.monotonic() if now is None else now
+        if moment < self._retention_due:
+            return False
+        self._retention_due = moment + self.settings.retention_interval_seconds
+        client, bucket = self.bucket if self.bucket is not None else (None, None)
+        try:
+            run_retention(
+                conn,
+                client=client,
+                bucket=bucket,
+                workspace_root=self.settings.workspace_dir,
+                policy=RetentionPolicy(
+                    abandoned_upload_days=self.settings.retention_abandoned_upload_days,
+                    failed_workspace_days=self.settings.retention_failed_workspace_days,
+                ),
+            )
+        except Exception:
+            log.exception("retention pass failed")
+        return True
 
     def _note_blocked(self, reasons: tuple[str, ...]) -> None:
         """Log host admission changes once, not on every poll."""

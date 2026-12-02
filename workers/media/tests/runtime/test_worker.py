@@ -280,3 +280,18 @@ def test_killed_worker_is_resumed_from_the_interrupted_stage(
     assert _attempt(conn, stages["ingest"]) == 1  # not redone
     assert _attempt(conn, stages["probe"]) == 2  # resumed
     assert recording_status(conn, recording) == "COMPLETED"
+
+
+def test_retention_runs_when_due_and_cleans_finished_workspaces(
+    conn: sqlite3.Connection, db_path: Path, tmp_path: Path
+) -> None:
+    recording_id, _ = add_recording(conn, [], status="COMPLETED")
+    settings = _settings(db_path, tmp_path)
+    (settings.workspace_dir / recording_id).mkdir(parents=True)
+    worker = Worker(settings, stages={})
+
+    assert worker.maybe_run_retention(conn, now=100.0)
+    assert not (settings.workspace_dir / recording_id).exists()
+    # Not again until the interval has passed.
+    assert not worker.maybe_run_retention(conn, now=100.0 + settings.retention_interval_seconds - 1)
+    assert worker.maybe_run_retention(conn, now=100.0 + settings.retention_interval_seconds)

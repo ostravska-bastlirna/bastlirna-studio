@@ -42,6 +42,14 @@ LOG_FIELDS = (
     "held_by",
     "expires_at",
     "error",
+    # Retention pass totals.
+    "abandoned_uploads",
+    "deleted_objects",
+    "deleted_bytes",
+    "aborted_multipart",
+    "removed_workspaces",
+    "reset_recordings",
+    "errors",
 )
 # Environment variables whose values are scrubbed from every event and log.
 SECRET_VARIABLES = (
