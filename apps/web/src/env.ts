@@ -41,6 +41,8 @@ export const env = createEnv({
     S3_SECRET_ACCESS_KEY: isProduction ? z.string().min(8) : z.string().min(8).optional(),
     S3_REGION: z.string().default('us-east-1'),
     PIPELINE_VERSION: z.string().min(1).default('0.1.0'),
+    // Bearer token Prometheus sends to /api/metrics; unset disables the endpoint.
+    METRICS_TOKEN: z.string().min(32).optional(),
   },
   experimental__runtimeEnv: {},
   emptyStringAsUndefined: true,

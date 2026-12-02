@@ -139,6 +139,11 @@ services:
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Set S3_SECRET_ACCESS_KEY}
       S3_REGION: ${S3_REGION:-us-east-1}
       PIPELINE_VERSION: ${STUDIO_IMAGE_TAG:-}
+      # Server-side errors and logs; the browser DSN is baked in at build time.
+      SENTRY_DSN: ${WEB_SENTRY_DSN:-}
+      NEXT_PUBLIC_SENTRY_ENVIRONMENT: production
+      # Bearer token Prometheus sends to /api/metrics (same value as the secret below).
+      METRICS_TOKEN: ${STUDIO_METRICS_TOKEN:-}
     volumes:
       - studio-data:/data
     tmpfs:
@@ -240,6 +245,59 @@ services:
     memswap_limit: 1g
     pids_limit: 128
 
+  # Dedicated Prometheus (TASK-021): scrapes web on the internal network; the existing
+  # Grafana reads it on the shared network with basic auth (DEPLOY.md, Monitoring).
+  prometheus:
+    image: prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+    <<: *hardening
+    user: '65534:65534'
+    entrypoint: [/bin/sh, -c]
+    # The web config with the bcrypt hash is written at start, so no secret is stored
+    # in the repository or the image.
+    command:
+      - |
+        printf 'basic_auth_users:\n  grafana: %s\n' "$$PROMETHEUS_GRAFANA_PASSWORD_HASH" > /tmp/web.yml
+        exec /bin/prometheus \
+          --config.file=/etc/prometheus/prometheus.yml \
+          --web.config.file=/tmp/web.yml \
+          --storage.tsdb.path=/prometheus \
+          --storage.tsdb.retention.time=${PROMETHEUS_RETENTION_TIME:-15d} \
+          --storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-1GB}
+    environment:
+      PROMETHEUS_GRAFANA_PASSWORD_HASH: ${PROMETHEUS_GRAFANA_PASSWORD_HASH:-}
+      PROMETHEUS_GRAFANA_PASSWORD: ${PROMETHEUS_GRAFANA_PASSWORD:-}
+    secrets:
+      - studio_metrics_token
+    volumes:
+      - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    tmpfs:
+      - /tmp:size=8m,uid=65534,gid=65534
+    networks:
+      internal: {}
+      shared:
+        aliases:
+          - bastlirna-studio-prometheus
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O /dev/null
+          --header "Authorization: Basic $$(printf 'grafana:%s' "$$PROMETHEUS_GRAFANA_PASSWORD" | base64)"
+          http://127.0.0.1:9090/-/ready
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    cpus: 0.25
+    mem_limit: 384m
+    memswap_limit: 384m
+    pids_limit: 64
+    stop_grace_period: 20s
+
 volumes:
   studio-data:
     name: bastlirna-studio-data
@@ -253,6 +311,13 @@ volumes:
     name: bastlirna-studio-rustfs-data
   rustfs-logs:
     name: bastlirna-studio-rustfs-logs
+  prometheus-data:
+    name: bastlirna-studio-prometheus-data
+
+secrets:
+  # Shared by the web app (METRICS_TOKEN) and Prometheus (bearer credentials file).
+  studio_metrics_token:
+    environment: STUDIO_METRICS_TOKEN
 
 networks:
   # Storage and processing only; no route to the outside world.

@@ -19,8 +19,9 @@ export const proxy = async (request: NextRequest) => {
 export const config = {
   // /files streams large bodies (proxy.ts would buffer them), /api/uploads/hooks is
   // called by tusd (both authorise in their route handlers) and /api/health is the
-  // container health check, which returns only ok or error.
+  // container health check, which returns only ok or error. /api/metrics is scraped by
+  // Prometheus with a bearer token checked in its route handler.
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|files/|files$|api/uploads/hooks$|api/health$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|files/|files$|api/uploads/hooks$|api/health$|api/metrics$).*)',
   ],
 };

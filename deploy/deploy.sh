@@ -59,7 +59,7 @@ on_failure() {
 trap on_failure ERR
 
 echo "studio: validating configuration"
-"${compose[@]}" config --format json | python3 -I -c '
+monitoring="$("${compose[@]}" config --format json | python3 -I -c '
 import json, sys
 config = json.load(sys.stdin)
 services = config["services"]
@@ -77,7 +77,16 @@ for name in ("web", "worker"):
 if missing:
     print("studio: missing settings: " + ", ".join(missing), file=sys.stderr)
     sys.exit(1)
-' "$sha"
+# Prometheus is released only once its token and Grafana password hash are configured.
+prometheus = (services.get("prometheus", {}).get("environment") or {})
+token = (services.get("web", {}).get("environment") or {}).get("METRICS_TOKEN")
+print("on" if token and prometheus.get("PROMETHEUS_GRAFANA_PASSWORD_HASH") else "off")
+' "$sha")"
+if [[ "$monitoring" == on ]]; then
+  services+=(prometheus)
+else
+  echo "studio: Prometheus skipped (STUDIO_METRICS_TOKEN or PROMETHEUS_GRAFANA_PASSWORD_HASH not set)"
+fi
 
 echo "studio: pulling images"
 "${compose[@]}" pull web worker

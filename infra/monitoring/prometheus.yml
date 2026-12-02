@@ -1,0 +1,16 @@
+# Dedicated Prometheus for Bastlírna Studio (TASK-021). Scrapes the web app on the
+# internal network; the web app reads the shared SQLite, so worker state, queue and
+# storage numbers come from there too (the worker has no HTTP endpoint).
+global:
+  scrape_interval: 30s
+  scrape_timeout: 10s
+  evaluation_interval: 30s
+
+scrape_configs:
+  - job_name: studio-web
+    metrics_path: /api/metrics
+    authorization:
+      type: Bearer
+      credentials_file: /run/secrets/studio_metrics_token
+    static_configs:
+      - targets: ['bastlirna-studio-web:3200']

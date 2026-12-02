@@ -7,3 +7,4 @@ export * from './uploads';
 export * from './artifacts';
 export * from './workers';
 export * from './highlights';
+export * from './metrics';

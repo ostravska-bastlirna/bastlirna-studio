@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 
 export S3_ACCESS_KEY_ID=placeholder S3_SECRET_ACCESS_KEY=placeholder S3_BUCKET=placeholder
 export STUDIO_IMAGE_TAG=0123456789abcdef0123456789abcdef01234567
-export STUDIO_SHARED_NETWORK=placeholder-shared
+export STUDIO_SHARED_NETWORK=placeholder-shared STUDIO_METRICS_TOKEN=placeholder-metrics-token-placeholder-0
 
 docker compose -f docker-compose.yml --profile setup config --format json | python3 -I -c '
 import json, sys
@@ -16,7 +16,7 @@ config = json.load(sys.stdin)
 problems = []
 # tusd has no shell or HTTP client in its image; it is checked by the web app hooks.
 NO_HEALTHCHECK = {"upload", "whisper-models"}
-SHARED = {"web"}
+SHARED = {"web", "prometheus"}
 for name, service in config["services"].items():
     image = service.get("image", "")
     def fail(message):
