@@ -175,26 +175,60 @@ class _Transcript:
         return " ".join(s["text"] for s in self.sentences[self.order[first] : self.order[last] + 1])
 
 
+def _fit_span(
+    first: int, last: int, transcript: _Transcript, inputs: EditorialInputs
+) -> tuple[int, int] | None:
+    """Move whole-sentence boundaries until the span fits the reel length.
+
+    A small model picks sensible passages but rarely hits the exact length. Too long:
+    drop sentences from the end. Too short: add the following sentences (the preceding
+    ones only at the end of the transcript), so the clip keeps the chosen opening.
+    None when no span of whole sentences around the passage fits.
+    """
+    sentences = transcript.sentences
+
+    def length(a: int, b: int) -> float:
+        return float(sentences[b]["end"]) - float(sentences[a]["start"])
+
+    while last > first and length(first, last) > inputs.reel_max:
+        last -= 1
+    while length(first, last) < inputs.reel_min:
+        if last + 1 < len(sentences) and length(first, last + 1) <= inputs.reel_max:
+            last += 1
+        elif first > 0 and length(first - 1, last) <= inputs.reel_max:
+            first -= 1
+        else:
+            break
+    if inputs.reel_min <= length(first, last) <= inputs.reel_max:
+        return first, last
+    return None
+
+
 def _check_candidate(
     candidate: Candidate, transcript: _Transcript, inputs: EditorialInputs
-) -> str | None:
+) -> tuple[Candidate | None, str | None]:
+    """The candidate fitted to the reel length, or None and the reason it was dropped."""
     first, last = candidate.start_sentence, candidate.end_sentence
     if first not in transcript.by_id or last not in transcript.by_id:
-        return "references unknown sentences"
+        return None, "references unknown sentences"
     if transcript.order[last] < transcript.order[first]:
-        return "ends before it starts"
-    duration = transcript.by_id[last]["end"] - transcript.by_id[first]["start"]
-    if not inputs.reel_min <= duration <= inputs.reel_max:
-        return f"lasts {duration:.0f} s"
+        return None, "ends before it starts"
+    span = _fit_span(transcript.order[first], transcript.order[last], transcript, inputs)
+    if span is None:
+        duration = transcript.by_id[last]["end"] - transcript.by_id[first]["start"]
+        return None, f"lasts {duration:.0f} s"
+    first, last = transcript.sentences[span[0]]["id"], transcript.sentences[span[1]]["id"]
+    if (first, last) != (candidate.start_sentence, candidate.end_sentence):
+        candidate = candidate.model_copy(update={"start_sentence": first, "end_sentence": last})
     texts = (candidate.hook, candidate.title, candidate.why)
     if any(banned_terms(text) for text in texts):
-        return "uses a banned term"
+        return None, "uses a banned term"
     spoken = _normalize(transcript.text_between(first, last))
     for text in texts:
         for quote in _QUOTE.findall(text):
             if _normalize(quote) not in spoken:
-                return "quotes words that were not said"
-    return None
+                return None, "quotes words that were not said"
+    return candidate, None
 
 
 def _overlap(a: tuple[float, float], b: tuple[float, float]) -> float:
@@ -247,11 +281,13 @@ def run_editorial(inputs: EditorialInputs, provider: LLMProvider) -> EditorialRe
                 qa_start = analysis.qa_starts_at
             else:
                 result.warnings.append("a Q&A start in the first 60 % of the talk was ignored")
-        for candidate in analysis.candidates:
-            problem = _check_candidate(candidate, transcript, inputs)
-            if problem:
+        for proposed in analysis.candidates:
+            candidate, problem = _check_candidate(proposed, transcript, inputs)
+            if candidate is None:
                 result.warnings.append(f"clip candidate dropped: {problem}")
                 continue
+            if candidate is not proposed:
+                result.warnings.append("clip candidate adjusted to the reel length")
             start = transcript.by_id[candidate.start_sentence]["start"]
             end = transcript.by_id[candidate.end_sentence]["end"]
             if any(_overlap((start, end), (s, e)) > 0.5 for _, s, e in candidates):

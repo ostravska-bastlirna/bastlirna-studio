@@ -7,7 +7,7 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
-PROMPT_VERSION = "2026-11-28.1"
+PROMPT_VERSION = "2026-12-02.1"
 
 # From the Bastlírna brand manual (docs/brand.md, voice.bannedTerms).
 BANNED_TERMS = (
@@ -39,7 +39,8 @@ CHUNK_TASK = """Analyse this part of the talk.
   chatter before it, otherwise null.
 - qa_starts_at: the first sentence of audience questions (Q&A) if they begin here, otherwise null.
 - candidates: up to 6 self-contained passages for short vertical clips ({reel_min:g}-{reel_max:g}
-  seconds, use the `start` times), each understandable without context, with a hook that makes
+  seconds from the `start` of the first sentence to the `end` of the last one), each
+  understandable without context, with a hook that makes
   people watch the whole talk.
 - chapters: topic changes worth a YouTube chapter, with a short title.
 """
@@ -70,7 +71,12 @@ def chunk_prompt(
         "organizer_notes": instructions[:2000],
         "vocabulary": list(vocabulary)[:200],
         "transcript": [
-            {"id": s["id"], "start": round(float(s["start"]), 1), "text": s["text"]}
+            {
+                "id": s["id"],
+                "start": round(float(s["start"]), 1),
+                "end": round(float(s["end"]), 1),
+                "text": s["text"],
+            }
             for s in sentences
         ],
     }

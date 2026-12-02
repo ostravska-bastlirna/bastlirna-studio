@@ -85,7 +85,7 @@ FINAL = {
     "title": "Meteostanice z ESP32",
     "description": "Jak postavit meteostanici a měřit teplotu.",
     "keywords": ["ESP32", "meteostanice"],
-    "ranking": ["C02", "C01"],
+    "ranking": ["C03", "C01"],
     "chapters": [
         {"sentence": "S0004", "title": "Úvod"},
         {"sentence": "S0021", "title": "Stavba"},
@@ -135,11 +135,12 @@ def test_review_mode_proposes_and_validates_everything() -> None:
     assert [(h["id"], h["startSentenceId"], h["selected"]) for h in result.highlights] == [
         ("H01", "S0021", True),
         ("H02", "S0005", True),
+        ("H03", "S0013", False),  # a one-sentence pick, extended to the reel length
     ]
     assert result.highlights[0]["slug"] == "stavba-krok-za-krokem"
     dropped = [w for w in result.warnings if w.startswith("clip candidate dropped")]
     assert sorted(w.split(": ", 1)[1] for w in dropped) == [
-        "lasts 4 s", "quotes words that were not said", "references unknown sentences", "uses a banned term",
+        "quotes words that were not said", "references unknown sentences", "uses a banned term",
     ]  # fmt: skip
     assert [c["title"] for c in result.chapters] == ["Úvod", "Stavba", "Měření"]
     assert result.youtube is not None and result.youtube["title"] == "Meteostanice z ESP32"
@@ -152,7 +153,38 @@ def test_automatic_mode_approves_conservative_cuts_and_selects_the_best_clips() 
     )
 
     assert {d["status"] for d in result.decisions} == {"approved"}
-    assert [h["selected"] for h in result.highlights] == [True, False]
+    assert [h["selected"] for h in result.highlights] == [True, False, False]
+
+
+def test_candidates_are_fitted_to_the_reel_length_instead_of_dropped() -> None:
+    chunk = {
+        **CHUNK_1,
+        "candidates": [
+            _candidate("S0005", "S0024"),  # 79.5 s: trimmed from the end
+            _candidate("S0039", "S0040"),  # 7.5 s at the very end: extended backwards
+        ],
+    }
+    final = {**FINAL, "ranking": ["C01", "C02"]}
+
+    result = run_editorial(_inputs(chunk_chars=100_000), ScriptedProvider([chunk, final]))
+
+    spans = [(h["startSentenceId"], h["endSentenceId"]) for h in result.highlights]
+    assert spans == [("S0005", "S0019"), ("S0033", "S0040")]
+    assert all(30 <= h["end"] - h["start"] <= 60 for h in result.highlights)
+    assert result.warnings.count("clip candidate adjusted to the reel length") == 2
+    assert "no usable clip candidates" not in result.review_reasons
+
+
+def test_a_sentence_longer_than_a_reel_is_still_dropped() -> None:
+    chunk = {**CHUNK_1, "candidates": [_candidate("S0010", "S0010")]}
+
+    result = run_editorial(
+        _inputs(chunk_chars=100_000, reel_min=1, reel_max=3), ScriptedProvider([chunk, FINAL])
+    )
+
+    assert result.highlights == []
+    assert "clip candidate dropped: lasts 4 s" in result.warnings
+    assert "no usable clip candidates" in result.review_reasons
 
 
 def test_malformed_answers_are_retried_with_feedback() -> None:
