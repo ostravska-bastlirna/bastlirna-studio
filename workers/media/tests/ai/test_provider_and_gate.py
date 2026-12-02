@@ -79,6 +79,88 @@ def test_ollama_request_uses_schema_without_thinking_or_streaming(ollama: str) -
     assert body["options"]["seed"] == 7
 
 
+def test_schema_is_grounded_in_the_prompt(ollama: str) -> None:
+    _Handler.reply = {"message": {"content": '{"ok": true}'}}
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
+
+    OllamaProvider(_settings(ollama)).generate_json(system="rules", user="data", schema=schema)
+
+    body = _Handler.received[-1]["body"]
+    assert json.dumps(schema) in body["messages"][0]["content"]
+    assert body["messages"][1]["content"] == "data"
+
+
+def test_thinking_can_be_enabled_explicitly(ollama: str) -> None:
+    _Handler.reply = {"message": {"content": "{}"}}
+    settings = AISettings.from_env(
+        {"AI_PROVIDER": "ollama", "OLLAMA_BASE_URL": ollama, "AI_THINK": "true"}
+    )
+    assert settings is not None
+    provider = OllamaProvider(settings)
+
+    provider.generate_json(system="", user="", schema={})
+
+    assert _Handler.received[-1]["body"]["think"] is True
+    assert provider.parameters()["think"] is True
+
+
+@pytest.mark.parametrize(
+    ("message", "reason", "done", "problem"),
+    [
+        ({"content": "", "thinking": "private reasoning"}, "stop", True, "empty content"),
+        ({"content": "not JSON"}, "stop", True, "not JSON"),
+        ({"content": None}, "stop", True, "invalid content type"),
+        ({"content": '{"ok": true}'}, "length", True, "output token limit reached"),
+        ({"content": '{"ok": true}'}, "stop", False, "incomplete response"),
+    ],
+)
+def test_output_failures_have_safe_diagnostics(
+    ollama: str, message: dict[str, Any], reason: str, done: bool, problem: str
+) -> None:
+    _Handler.reply = {"message": message, "done_reason": reason, "done": done}
+
+    generation = OllamaProvider(_settings(ollama)).generate_json(system="", user="", schema={})
+
+    assert generation.data is None
+    assert generation.problem == problem
+    assert generation.diagnostics == {
+        "done_reason": reason,
+        "content_chars": len(message["content"]) if isinstance(message["content"], str) else 0,
+        "thinking_chars": 17 if "thinking" in message else 0,
+    }
+    assert "private reasoning" not in json.dumps(generation.diagnostics)
+
+
+def test_failure_diagnostics_reach_editorial_provenance(ollama: str) -> None:
+    from studio_worker.ai.editorial import run_editorial
+    from tests.ai.test_editorial import _inputs
+
+    _Handler.reply = {
+        "message": {"content": "", "thinking": "private reasoning"},
+        "done": True,
+        "done_reason": "length",
+    }
+    provider = OllamaProvider(_settings(ollama))
+
+    result = run_editorial(_inputs(chunk_chars=100_000, max_retries=0), provider)
+
+    assert result.requests[0]["problems"] == ["output token limit reached"]
+    assert result.requests[0]["diagnostics"] == {
+        "done_reason": "length",
+        "content_chars": 0,
+        "thinking_chars": 17,
+    }
+    assert "private reasoning" not in json.dumps(result.provenance(provider, provider.parameters()))
+
+
+def test_unknown_done_reason_is_not_recorded_verbatim(ollama: str) -> None:
+    _Handler.reply = {"message": {"content": "{}"}, "done_reason": "private text"}
+
+    generation = OllamaProvider(_settings(ollama)).generate_json(system="", user="", schema={})
+
+    assert generation.diagnostics["done_reason"] == "other"
+
+
 def test_ollama_retries_change_the_seed(ollama: str) -> None:
     _Handler.reply = {"model": "qwen3.5:4b", "message": {"content": "{}"}}
     provider = OllamaProvider(_settings(ollama))
@@ -107,6 +189,7 @@ def test_unreachable_ollama_raises_a_provider_error() -> None:
 @pytest.mark.parametrize(
     "env",
     [
+        {"AI_PROVIDER": "ollama", "OLLAMA_BASE_URL": "http://x:1", "AI_THINK": "yes"},
         {"AI_PROVIDER": "anthropic", "OLLAMA_BASE_URL": "http://x:1"},
         {"AI_PROVIDER": "ollama", "OLLAMA_BASE_URL": "file:///etc/passwd"},
         {"AI_PROVIDER": "ollama", "OLLAMA_BASE_URL": "http://ollama:11434/api"},

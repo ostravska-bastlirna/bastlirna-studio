@@ -7,7 +7,7 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
-PROMPT_VERSION = "2026-12-02.1"
+PROMPT_VERSION = "2026-12-02.2"
 
 # From the Bastlírna brand manual (docs/brand.md, voice.bannedTerms).
 BANNED_TERMS = (

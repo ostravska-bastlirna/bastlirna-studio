@@ -184,6 +184,7 @@ services:
       STUDIO_RELEASE: ${STUDIO_IMAGE_TAG:-}
       AI_PROVIDER: ${AI_PROVIDER:-ollama}
       AI_MODEL: ${AI_MODEL:-qwen3.5:4b}
+      AI_THINK: ${AI_THINK:-false}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       SENTRY_DSN: ${WORKER_SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: production
