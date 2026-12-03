@@ -9,10 +9,17 @@ export type StatusKind = 'failed' | 'waiting' | 'running' | 'review';
 export type StatusSegment = { kind: StatusKind; items: StatusItem[] };
 
 /**
+ * Background of the bar: `active` while anything runs, waits or awaits review, `error`
+ * for a failure, `critical` once the same stage failed again (after a retry).
+ */
+export type StatusTone = 'idle' | 'active' | 'error' | 'critical';
+
+/**
  * What the top bar shows. `worker` is set only when it explains a wait: a paused,
  * silent or never-seen worker while recordings wait for a stage to start.
  */
 export type StatusSummary = {
+  tone: StatusTone;
   segments: StatusSegment[];
   worker: Pick<WorkerHealthView, 'state' | 'reasons'> | null;
 };
@@ -54,6 +61,8 @@ const kindOf = (
 export const summarizeStatus = (
   recordings: RecordingProgressView[],
   worker: WorkerHealthView,
+  /** Final failures of the failed stage, by recording ID. */
+  failures: Readonly<Record<string, number>> = {},
 ): StatusSummary => {
   const workerBlocks = worker.state !== 'ready';
   const groups = new Map<StatusKind, StatusItem[]>();
@@ -67,8 +76,17 @@ export const summarizeStatus = (
   }
 
   const waiting = groups.get('waiting')?.length ?? 0;
+  const failed = groups.get('failed') ?? [];
+  const tone: StatusTone = failed.some((entry) => (failures[entry.id] ?? 1) >= 2)
+    ? 'critical'
+    : failed.length > 0
+      ? 'error'
+      : groups.size > 0
+        ? 'active'
+        : 'idle';
 
   return {
+    tone,
     segments: ORDER.flatMap((kind) => {
       const items = groups.get(kind);
 

@@ -1,4 +1,5 @@
 import {
+  countStageFailures,
   getRecordingProgress,
   listEventsAfter,
   listRecentEvents,
@@ -62,5 +63,21 @@ describe('progress views', () => {
       'a5',
     ]);
     expect(listRecentEvents(ctx.db, '0'.repeat(26))).toEqual([]);
+  });
+
+  it('counts final failures of one stage, not retries or other stages', () => {
+    const { id } = createRecording(ctx.db, { input: validInput, createdBy: 'x' });
+    const insert = ctx.db.prepare(
+      `INSERT INTO recording_events (recording_id, stage_name, level, message, created_at)
+       VALUES (?, ?, ?, 'm', 'now')`,
+    );
+
+    insert.run(id, 'highlights', 'warning'); // retried within the attempt budget
+    insert.run(id, 'highlights', 'error');
+    insert.run(id, 'transcript', 'error');
+
+    expect(countStageFailures(ctx.db, id, 'highlights')).toBe(1);
+    insert.run(id, 'highlights', 'error');
+    expect(countStageFailures(ctx.db, id, 'highlights')).toBe(2);
   });
 });

@@ -1,5 +1,5 @@
 import { ACCESS_HEADER, AccessDeniedError, verifyAccess } from '@/lib/auth/access';
-import { listRecordings, workerHealth } from '@/lib/data/recordings';
+import { failureCounts, listRecordings, workerHealth } from '@/lib/data/recordings';
 import { summarizeStatus } from '@/lib/status/summary';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +14,9 @@ export const GET = async (request: Request) => {
     return new Response(null, { status: forbidden ? 403 : 401 });
   }
 
-  return Response.json(summarizeStatus(listRecordings(), workerHealth()), {
+  const recordings = listRecordings();
+
+  return Response.json(summarizeStatus(recordings, workerHealth(), failureCounts(recordings)), {
     headers: { 'cache-control': 'private, no-store' },
   });
 };

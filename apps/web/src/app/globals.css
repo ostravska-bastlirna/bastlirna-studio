@@ -13,6 +13,7 @@
   --color-amber: #f3b21b; /* only what needs attention */
   --color-ink: #f0f1ed; /* text */
   --color-muted: #a9b3bf; /* labels, status lines */
+  --color-alarm: #ff6b5e; /* Derived, awaits approval: status bar after a repeated failure */
 
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
@@ -104,6 +105,13 @@
   :focus-visible {
     outline: 2px solid var(--color-azure);
     outline-offset: 2px;
+  }
+
+  /* On a coloured status bar the azure ring would vanish. */
+  [data-tone='active'] :focus-visible,
+  [data-tone='error'] :focus-visible,
+  [data-tone='critical'] :focus-visible {
+    outline-color: var(--color-ground);
   }
 
   ::selection {

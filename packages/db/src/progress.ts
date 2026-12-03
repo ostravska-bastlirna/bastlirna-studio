@@ -122,6 +122,24 @@ export const listRecordingProgress = (db: StudioDatabase, limit = 50): Recording
       .all(Math.min(limit, 200)) as RecordingRow[]
   ).map((row) => toView(db, row));
 
+/**
+ * How many times a stage ended in a final failure (the worker logs one `error` event per
+ * failure that stops the recording; retries within the attempt budget are warnings).
+ */
+export const countStageFailures = (
+  db: StudioDatabase,
+  recordingId: string,
+  stageName: StageName,
+): number =>
+  (
+    db
+      .prepare(
+        `SELECT count(*) AS n FROM recording_events
+         WHERE recording_id = ? AND stage_name = ? AND level = 'error'`,
+      )
+      .get(recordingId, stageName) as { n: number }
+  ).n;
+
 /** Events newer than `afterId` (SSE resumes from Last-Event-ID), oldest first. */
 export const listEventsAfter = (
   db: StudioDatabase,

@@ -39,7 +39,9 @@ const item = (id: string, stage: 'transcript' | 'highlights' | null = null) => (
 describe('StatusBarView', () => {
   it('says nothing runs when the summary is empty', () => {
     const html = renderToStaticMarkup(
-      <StatusBarView state={{ status: 'ready', summary: { segments: [], worker: null } }} />,
+      <StatusBarView
+        state={{ status: 'ready', summary: { tone: 'idle', segments: [], worker: null } }}
+      />,
     );
 
     expect(html).toContain('[ok] nic neběží ani nečeká');
@@ -52,6 +54,7 @@ describe('StatusBarView', () => {
         state={{
           status: 'ready',
           summary: {
+            tone: 'error',
             segments: [{ kind: 'failed', items: [item('01A', 'highlights')] }],
             worker: null,
           },
@@ -70,6 +73,7 @@ describe('StatusBarView', () => {
         state={{
           status: 'ready',
           summary: {
+            tone: 'active',
             segments: [{ kind: 'waiting', items: [item('01A'), item('01B')] }],
             worker: { state: 'paused', reasons: ['scheduler_busy'] },
           },
@@ -81,6 +85,30 @@ describe('StatusBarView', () => {
     expect(html).toContain('href="/"');
     expect(html).toContain('2 nahrávky');
     expect(html).toContain('server: běží jiná náročná úloha');
+  });
+
+  it('colours the whole bar by the most serious state', () => {
+    const bar = (tone: 'idle' | 'active' | 'error' | 'critical') =>
+      renderToStaticMarkup(
+        <StatusBarView
+          state={{
+            status: 'ready',
+            summary: {
+              tone,
+              segments: tone === 'idle' ? [] : [{ kind: 'failed', items: [item('01A')] }],
+              worker: null,
+            },
+          }}
+        />,
+      );
+
+    expect(bar('idle')).toContain('bg-surface');
+    expect(bar('active')).toContain('bg-azure');
+    expect(bar('error')).toContain('bg-amber');
+    expect(bar('critical')).toContain('bg-alarm');
+    expect(bar('critical')).toContain('data-tone="critical"');
+    // The tag still says what happened, not only the colour.
+    expect(bar('critical')).toContain('[chyba]');
   });
 
   it('shows a loading line before the first answer', () => {

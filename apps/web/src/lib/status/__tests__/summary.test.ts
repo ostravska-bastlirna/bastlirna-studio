@@ -37,6 +37,7 @@ const recording = (
 describe('summarizeStatus', () => {
   it('is empty when nothing runs, waits or failed', () => {
     expect(summarizeStatus([recording('a', 'COMPLETED'), recording('b', 'DRAFT')], READY)).toEqual({
+      tone: 'idle',
       segments: [],
       worker: null,
     });
@@ -86,6 +87,25 @@ describe('summarizeStatus', () => {
       { kind: 'running', items: [{ id: 'run', title: 'talk run', stage: 'transcript' }] },
     ]);
     expect(summary.worker).toBeNull();
+  });
+
+  it('tones the bar azure while work is in progress, amber on a failure', () => {
+    const running = recording('r', 'PROCESSING', [['transcript', 'running']]);
+    const failed = recording('f', 'FAILED', [['highlights', 'failed']]);
+
+    expect(summarizeStatus([running], READY).tone).toBe('active');
+    expect(summarizeStatus([recording('v', 'AWAITING_REVIEW')], READY).tone).toBe('active');
+    expect(summarizeStatus([running, failed], READY, { f: 1 }).tone).toBe('error');
+    // A retried recording runs again: back to azure.
+    expect(
+      summarizeStatus([recording('f', 'PROCESSING', [['highlights', 'running']])], READY).tone,
+    ).toBe('active');
+  });
+
+  it('turns red once the same stage failed again', () => {
+    const failed = recording('f', 'FAILED', [['highlights', 'failed']]);
+
+    expect(summarizeStatus([failed], READY, { f: 2 }).tone).toBe('critical');
   });
 
   it('orders segments by urgency', () => {

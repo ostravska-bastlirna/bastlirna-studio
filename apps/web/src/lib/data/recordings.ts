@@ -2,6 +2,7 @@ import 'server-only';
 
 import { ulidSchema } from '@studio/contracts';
 import {
+  countStageFailures,
   getRecordingProgress,
   getWorkerHealth,
   listEventsAfter,
@@ -34,3 +35,18 @@ export const eventsAfter = (id: string, afterId: number): RecordingEventView[] =
   listEventsAfter(readDatabase(), id, afterId);
 
 export const listRecordings = (): RecordingProgressView[] => listRecordingProgress(readDatabase());
+
+/** Final failures of the failed stage, per failed recording (for the status bar tone). */
+export const failureCounts = (recordings: RecordingProgressView[]): Record<string, number> => {
+  const db = readDatabase();
+
+  return Object.fromEntries(
+    recordings.flatMap((recording) => {
+      const failed = recording.stages.find((stage) => stage.status === 'failed');
+
+      return recording.status === 'FAILED' && failed
+        ? [[recording.id, countStageFailures(db, recording.id, failed.name)]]
+        : [];
+    }),
+  );
+};

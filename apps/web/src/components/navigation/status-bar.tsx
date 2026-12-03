@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import type { StatusKind, StatusSegment, StatusSummary } from '@/lib/status/summary';
+import type { StatusKind, StatusSegment, StatusSummary, StatusTone } from '@/lib/status/summary';
 
 const POLL_MS = 5000;
 
@@ -18,6 +18,15 @@ const TAG_TONE: Record<StatusKind, string> = {
   review: 'text-amber',
 };
 
+// The whole bar takes the colour of the most serious state; text then turns dark for
+// contrast and the tags still carry the meaning (never colour alone).
+const BAR_TONE: Record<StatusTone, string> = {
+  idle: 'bg-surface border-line',
+  active: 'bg-azure border-azure text-ground',
+  error: 'bg-amber border-amber text-ground',
+  critical: 'bg-alarm border-alarm text-ground',
+};
+
 export type StatusBarState =
   { status: 'loading' } | { status: 'unavailable' } | { status: 'ready'; summary: StatusSummary };
 
@@ -25,10 +34,12 @@ const Segment = ({
   segment,
   worker,
   primary,
+  tinted,
 }: {
   segment: StatusSegment;
   worker: StatusSummary['worker'];
   primary: boolean;
+  tinted: boolean;
 }) => {
   const t = useTranslations('statusBar');
   const stageT = useTranslations('stage');
@@ -44,32 +55,32 @@ const Segment = ({
         : t(`worker.${worker.state === 'silent' ? 'silent' : 'unknown'}`)
       : null;
 
+  const tag = tinted ? 'font-semibold' : TAG_TONE[segment.kind];
+  const quiet = tinted ? 'text-ground/75' : 'text-muted';
+  const link = tinted
+    ? 'text-ground underline decoration-ground/50 underline-offset-4 hover:decoration-ground'
+    : 'text-ink underline decoration-line underline-offset-4 hover:text-azure hover:decoration-azure';
+
   return (
     // Only the most urgent segment is shown in full on a phone; it takes the free width.
     <li
       className={`min-w-0 items-baseline gap-2 overflow-hidden whitespace-nowrap ${primary ? 'flex flex-1 sm:flex-initial' : 'hidden sm:flex'}`}
     >
-      <span className={`shrink-0 ${TAG_TONE[segment.kind]}`}>{t(`tags.${segment.kind}`)}</span>
-      <span className="shrink-0 text-muted">{t(`kinds.${segment.kind}`)}:</span>
+      <span className={`shrink-0 ${tag}`}>{t(`tags.${segment.kind}`)}</span>
+      <span className={`shrink-0 ${quiet}`}>{t(`kinds.${segment.kind}`)}:</span>
       {single ? (
-        <Link
-          href={`/recordings/${first.id}`}
-          className="min-w-[6ch] truncate text-ink underline decoration-line underline-offset-4 hover:text-azure hover:decoration-azure"
-        >
+        <Link href={`/recordings/${first.id}`} className={`min-w-[6ch] truncate ${link}`}>
           {first.title}
         </Link>
       ) : (
-        <Link
-          href="/"
-          className="shrink-0 text-ink underline decoration-line underline-offset-4 hover:text-azure hover:decoration-azure"
-        >
+        <Link href="/" className={`shrink-0 ${link}`}>
           {t('count', { count: segment.items.length })}
         </Link>
       )}
       {single && first.stage ? (
-        <span className="hidden shrink-0 text-muted sm:inline">({stageT(first.stage)})</span>
+        <span className={`hidden shrink-0 sm:inline ${quiet}`}>({stageT(first.stage)})</span>
       ) : null}
-      {workerNote ? <span className="min-w-0 truncate text-muted">· {workerNote}</span> : null}
+      {workerNote ? <span className={`min-w-0 truncate ${quiet}`}>· {workerNote}</span> : null}
     </li>
   );
 };
@@ -77,12 +88,15 @@ const Segment = ({
 /** One slim line: the most urgent state first, so on a phone that is what stays visible. */
 export const StatusBarView = ({ state }: { state: StatusBarState }) => {
   const t = useTranslations('statusBar');
+  const tone = state.status === 'ready' ? state.summary.tone : 'idle';
+  const tinted = tone !== 'idle';
 
   return (
     <div
       role="status"
       aria-label={t('label')}
-      className="sticky top-0 z-30 border-b border-line bg-surface pt-[env(safe-area-inset-top)] text-xs"
+      data-tone={tone}
+      className={`sticky top-0 z-30 border-b pt-[env(safe-area-inset-top)] text-xs ${BAR_TONE[tone]}`}
     >
       <div className="mx-auto flex h-7 max-w-6xl items-center overflow-hidden px-4 sm:px-8">
         {state.status === 'ready' && state.summary.segments.length > 0 ? (
@@ -93,6 +107,7 @@ export const StatusBarView = ({ state }: { state: StatusBarState }) => {
                 segment={segment}
                 worker={state.summary.worker}
                 primary={index === 0}
+                tinted={tinted}
               />
             ))}
             {state.summary.segments.length > 1 ? (
@@ -100,10 +115,13 @@ export const StatusBarView = ({ state }: { state: StatusBarState }) => {
                 <Link
                   href="/"
                   aria-label={t('more')}
-                  className="flex gap-1 hover:text-azure-bright"
+                  className={`flex gap-1 ${tinted ? 'font-semibold' : 'hover:text-azure-bright'}`}
                 >
                   {state.summary.segments.slice(1).map((segment) => (
-                    <span key={segment.kind} className={TAG_TONE[segment.kind]}>
+                    <span
+                      key={segment.kind}
+                      className={tinted ? undefined : TAG_TONE[segment.kind]}
+                    >
                       {t(`tags.${segment.kind}`)}
                     </span>
                   ))}
