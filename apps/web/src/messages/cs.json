@@ -179,7 +179,9 @@
     "editing": "přepis a střih",
     "reelSettings": "Jak sestříhat reels",
     "reelCount": "Počet výsledných reels",
-    "reelCountHint": "Výchozí je jeden výstup. Zadej 1–10. Každý reel má 30–60 sekund; pokud není dost silných momentů, bude potřeba kontrola.",
+    "reelCountHint": "Výchozí je jeden výstup. Zadej 1–10. Pokud není dost silných momentů, bude potřeba kontrola.",
+    "reelDuration": "Cílová délka reelu (sekundy, volitelné)",
+    "reelDurationHint": "Zadej 5–180 sekund mluvené části. Střih zachová celé věty a může být až o 5 sekund kratší. Závěrečná karta přidá 1,5 sekundy. Prázdné pole použije výchozí rozmezí 30–60 sekund.",
     "reelModes": {
       "montage": {
         "label": "Nejlepší momenty do jednoho reelu",
@@ -426,6 +428,29 @@
         "file": "lecture.mp4",
         "format": "1920×1080, H.264, zvuk -14 LUFS, intro 4 s a outro 3 s"
       },
+      "reelTimeline": {
+        "title": "Střih reelu",
+        "hint": "Přehraj si reel a označ začátek a konec nechtěného úseku. Kliknutím na číslo pasáže vybereš celou pasáž. Můžeš označit více úseků.",
+        "remaining": "Po střihu: {seconds} s + závěrečná karta",
+        "markedTrack": "Pasáže reelu a úseky označené k vystřižení",
+        "passageSource": "Pasáž {number}, ve zdrojovém videu {from}–{until}",
+        "seek": "Pozice v reelu",
+        "from": "Začátek úseku (sekundy)",
+        "until": "Konec úseku (sekundy)",
+        "startHere": "Začátek zde",
+        "endHere": "Konec zde",
+        "mark": "Označit k vystřižení",
+        "marked": "Úseky k vystřižení",
+        "cut": "[vystřihnout]",
+        "undo": "Vrátit označení",
+        "undoRange": "Vrátit označení {from}–{until}",
+        "empty": "Zatím není nic označeno k vystřižení.",
+        "tooShort": "Ponech alespoň půl sekundy videa.",
+        "renderHint": "Obnoví se náhledy a reel se vrátí do kontroly. Titulky se vytvoří znovu z přepisu, včetně dříve upravených textů. Po schválení se přerenderuje finální reel. Závěrečná karta zůstane.",
+        "render": "Vystřihnout označené a obnovit náhled",
+        "reset": "Obnovit původní střih",
+        "working": "[ček] Připravuji nový střih…"
+      },
       "reels": {
         "name": "reels",
         "file": "reels/*.mp4",
@@ -517,6 +542,29 @@
       "no_reels_selected": "Vyber aspoň jednu pasáž na reel, jinak by se žádný nevyrenderoval.",
       "invalid_input": "Neplatný text nebo změněná data. Obnov stránku a zkontroluj zadání."
     }
+  },
+  "reelTimeline": {
+    "title": "Střih reelu",
+    "hint": "Přehraj si reel a označ začátek a konec nechtěného úseku. Kliknutím na číslo pasáže vybereš celou pasáž. Můžeš označit více úseků.",
+    "remaining": "Po střihu: {seconds} s + závěrečná karta",
+    "markedTrack": "Pasáže reelu a úseky označené k vystřižení",
+    "passageSource": "Pasáž {number}, ve zdrojovém videu {from}–{until}",
+    "seek": "Pozice v reelu",
+    "from": "Začátek úseku (sekundy)",
+    "until": "Konec úseku (sekundy)",
+    "startHere": "Začátek zde",
+    "endHere": "Konec zde",
+    "mark": "Označit k vystřižení",
+    "marked": "Úseky k vystřižení",
+    "cut": "[vystřihnout]",
+    "undo": "Vrátit označení",
+    "undoRange": "Vrátit označení {from}–{until}",
+    "empty": "Zatím není nic označeno k vystřižení.",
+    "tooShort": "Ponech alespoň půl sekundy videa.",
+    "renderHint": "Obnoví se náhledy a reel se vrátí do kontroly. Titulky se vytvoří znovu z přepisu, včetně dříve upravených textů. Po schválení se přerenderuje finální reel. Závěrečná karta zůstane.",
+    "render": "Vystřihnout označené a obnovit náhled",
+    "reset": "Obnovit původní střih",
+    "working": "[ček] Připravuji nový střih…"
   },
   "reels": {
     "title": "pasáže na reels",

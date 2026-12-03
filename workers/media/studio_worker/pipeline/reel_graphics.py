@@ -40,9 +40,9 @@ TYPE_FRAMES = 30  # the title is typed within one second
 CURSOR_UNTIL = 2.0
 BLINK_FRAMES = 15
 
-# Subtitles: on the camera/screen seam, or at two thirds of a camera-only frame (below
-# the chin, above the platform caption area).
-CAPTION_Y = {"camera": 1290, "screen_camera": 960}
+# Subtitles sit below the camera/screen seam, or below the chin in a camera-only
+# frame, above the speaker card and platform caption area (owner request 2026-12-03).
+CAPTION_Y = {"camera": 1360, "screen_camera": 1120}
 
 # Speaker card (brand lower third): appears in two steps, leaves after three seconds.
 CARD = {"camera": (MARGIN, 1440, 720, 120), "screen_camera": (MARGIN, 1640, 720, 120)}
@@ -278,8 +278,8 @@ class _Painter:
             font = self.fonts.wordmark
             text_x = x + mark.width + 40
             text_y = y + (mark.height - 64) / 2 - 8
-            draw.text((text_x, text_y), "bastlírna", font=font, fill=(*INK, 255))
-            draw.text((text_x + _length(font, "bastlírna"), text_y), "_ostrava", font=font,
+            draw.text((text_x, text_y), "ostravská", font=font, fill=(*INK, 255))
+            draw.text((text_x + _length(font, "ostravská"), text_y), "_bastlírna", font=font,
                       fill=(*AZURE, 255))  # fmt: skip
         if step >= 2:
             font = self.fonts.event

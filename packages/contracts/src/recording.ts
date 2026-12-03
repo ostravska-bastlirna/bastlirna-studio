@@ -22,6 +22,7 @@ export const REEL_MODES = ['montage', 'sections'] as const;
 export const reelSettingsSchema = z.strictObject({
   mode: z.enum(REEL_MODES),
   count: z.number().int().min(1).max(10),
+  durationSeconds: z.number().int().min(5).max(180).optional(),
 });
 export const requestedOutputSchema = z.enum(REQUESTED_OUTPUTS);
 

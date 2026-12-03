@@ -19,6 +19,7 @@ class ReelSettings(BaseModel):
     )
     mode: Literal["montage", "sections"]
     count: Annotated[int, Field(ge=1, le=10)]
+    duration_seconds: Annotated[int | None, Field(alias="durationSeconds", ge=5, le=180)] = None
 
 
 class Recording(BaseModel):

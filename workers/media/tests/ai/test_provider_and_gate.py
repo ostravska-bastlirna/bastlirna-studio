@@ -242,7 +242,7 @@ def test_long_pauses_are_shortened_outside_ai_cuts() -> None:
         {"start": 20.0, "end": 21.0},  # pause inside an AI trim: left to the trim
     ]  # fmt: skip
 
-    assert pause_cuts(words, protected=[(10.0, 25.0)]) == [(2.3, 4.7)]
+    assert pause_cuts(words, protected=[(10.0, 25.0)]) == [(2.12, 4.88)]
 
 
 def _write(workspace: Path, name: str, data: Any) -> None:

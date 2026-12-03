@@ -10,7 +10,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-MIN_SCHEMA_VERSION = 6
+MIN_SCHEMA_VERSION = 7
 
 
 class SchemaTooOldError(RuntimeError):

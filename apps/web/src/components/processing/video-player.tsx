@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject, type ReactEventHandler } from 'react';
 
 import { useTranslations } from 'next-intl';
 
@@ -8,12 +8,25 @@ import { Button } from '@/components/ui/button';
 
 import { enterVideoFullscreen } from './video-fullscreen';
 
-type VideoPlayerProps = { src: string; label: string; portrait?: boolean };
+type VideoPlayerProps = {
+  src: string;
+  label: string;
+  portrait?: boolean;
+  videoRef?: RefObject<HTMLVideoElement | null>;
+  onTimeUpdate?: ReactEventHandler<HTMLVideoElement>;
+};
 
 /** Explicit fullscreen control stays available even on narrow portrait players. */
-export const VideoPlayer = ({ src, label, portrait = false }: VideoPlayerProps) => {
+export const VideoPlayer = ({
+  src,
+  label,
+  portrait = false,
+  videoRef,
+  onTimeUpdate,
+}: VideoPlayerProps) => {
   const t = useTranslations('video');
-  const video = useRef<HTMLVideoElement>(null);
+  const localVideo = useRef<HTMLVideoElement>(null);
+  const video = videoRef ?? localVideo;
   const [failed, setFailed] = useState(false);
 
   const fullscreen = async () => {
@@ -37,6 +50,7 @@ export const VideoPlayer = ({ src, label, portrait = false }: VideoPlayerProps) 
         playsInline
         preload="metadata"
         src={src}
+        onTimeUpdate={onTimeUpdate}
         aria-label={label}
         className={`w-full border border-line bg-surface object-contain [&:fullscreen]:h-screen [&:fullscreen]:w-screen [&:fullscreen]:max-w-none ${portrait ? 'aspect-[9/16] max-w-[16rem] self-center' : ''}`}
       />

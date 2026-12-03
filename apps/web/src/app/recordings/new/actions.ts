@@ -33,6 +33,10 @@ const vocabulary = (value: string) => [
 ];
 
 const errorFor = (field: string, code: string): FieldError => {
+  if (field === 'reelDurationSeconds') {
+    return 'invalid';
+  }
+
   if (field === 'consentConfirmed') {
     return 'consent';
   }
@@ -70,14 +74,24 @@ export const createRecordingAction = async (
     mode: text(form, 'mode'),
     reelMode: text(form, 'reelMode') || 'montage',
     reelCount: text(form, 'reelCount') || '1',
+    reelDurationSeconds: text(form, 'reelDurationSeconds'),
     outputs: form.getAll('outputs').filter((item): item is string => typeof item === 'string'),
     consentConfirmed: form.get('consentConfirmed') === 'on' ? 'on' : '',
   };
   const parsed = recordingInputSchema.safeParse({
     ...Object.fromEntries(
-      Object.entries(values).filter(([key]) => !['reelMode', 'reelCount'].includes(key)),
+      Object.entries(values).filter(
+        ([key]) => !['reelMode', 'reelCount', 'reelDurationSeconds'].includes(key),
+      ),
     ),
-    reelSettings: { mode: values.reelMode, count: Number(values.reelCount) },
+    reelSettings: {
+      mode: values.reelMode,
+      count: Number(values.reelCount),
+      durationSeconds:
+        optional(values.reelDurationSeconds) === undefined
+          ? undefined
+          : Number(values.reelDurationSeconds),
+    },
     talkDescription: optional(values.talkDescription),
     editorialInstructions: optional(values.editorialInstructions),
     vocabulary: vocabulary(values.vocabulary),
@@ -88,7 +102,10 @@ export const createRecordingAction = async (
     const errors: Record<string, FieldError> = {};
 
     for (const issue of parsed.error.issues) {
-      const field = String(issue.path[0] ?? 'form');
+      const field =
+        issue.path[0] === 'reelSettings' && issue.path[1] === 'durationSeconds'
+          ? 'reelDurationSeconds'
+          : String(issue.path[0] ?? 'form');
 
       errors[field] ??= errorFor(field, issue.code);
     }

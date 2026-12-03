@@ -37,6 +37,7 @@ type ProcessingViewProps = {
   highlights: HighlightView[];
   reelMode?: 'montage' | 'sections';
   reelCount?: number;
+  reelDurationSeconds?: number | undefined;
 };
 
 const ACTIVE_STATUSES = new Set(['QUEUED', 'PROCESSING', 'RENDERING']);
@@ -91,6 +92,7 @@ export const ProcessingView = ({
   highlights,
   reelMode = 'sections',
   reelCount = 3,
+  reelDurationSeconds,
 }: ProcessingViewProps) => {
   const t = useTranslations();
   const { view, events, worker, status } = useRecordingStream(
@@ -266,8 +268,12 @@ export const ProcessingView = ({
             highlights={highlights}
             editable={view.status === 'AWAITING_REVIEW' && !qualityReview}
             revisionAllowed={qualityReview || ['COMPLETED', 'FAILED'].includes(view.status)}
+            timelineAllowed={view.stages.some(
+              (stage) => stage.name === 'previews' && stage.status === 'succeeded',
+            )}
             reelMode={reelMode}
             reelCount={reelCount}
+            reelDurationSeconds={reelDurationSeconds}
           />
 
           {view.status !== 'COMPLETED' ? (

@@ -174,7 +174,7 @@ def intro_frames(talk: Talk) -> list[Frame]:
     content = WINDOW[2] - WINDOW[0] - 2 * PAD
     fonts, title_lines = _fit_title(talk, content)
     prompt_y = WINDOW[1] + BAR + PAD
-    status = "[ok] bastlírna_ostrava"
+    status = "[ok] ostravská_bastlírna"
 
     def frame(typed: str, cursor: bool, reveal: int) -> Image.Image:
         image, draw = _canvas()
@@ -241,8 +241,8 @@ def outro_frames(talk: Talk) -> list[Frame]:
         if reveal >= 1:
             text_y = y + (mark.height - 72) / 2 - 8
             text_x = x + mark.width + 48
-            draw.text((text_x, text_y), "bastlírna", font=wordmark, fill=INK)
-            draw.text((text_x + _width(wordmark, "bastlírna"), text_y), "_ostrava",
+            draw.text((text_x, text_y), "ostravská", font=wordmark, fill=INK)
+            draw.text((text_x + _width(wordmark, "ostravská"), text_y), "_bastlírna",
                       font=wordmark, fill=AZURE)  # fmt: skip
         if reveal >= 2:
             line_y = y + mark.height + 80

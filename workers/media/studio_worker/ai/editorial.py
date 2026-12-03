@@ -258,7 +258,7 @@ def run_editorial(inputs: EditorialInputs, provider: LLMProvider) -> EditorialRe
     # Montage moments are short, independently understandable building blocks. The
     # final duration applies to their sum, never to the gaps between them.
     candidate_inputs = (
-        replace(inputs, reel_min=5, reel_max=min(15, inputs.reel_max))
+        replace(inputs, reel_min=min(5, inputs.reel_min), reel_max=min(15, inputs.reel_max))
         if inputs.reel_mode == "montage"
         else inputs
     )

@@ -1,6 +1,6 @@
 """Stage edit_plan: AI proposals plus automatic pause shortening → edit_decisions.json.
 
-Pauses longer than PAUSE_MIN between transcribed words are shortened to about 0.6 s.
+Pause and hesitation cleanup preserves short word-boundary margins.
 Pause shortening is conservative, so automatic mode approves it; review mode proposes.
 """
 
@@ -14,12 +14,10 @@ from studio_worker.ai.stage import main_duration
 from studio_worker.pipeline.inputs import recording_profile
 from studio_worker.pipeline.publish import publish
 from studio_worker.pipeline.services import StageServices
+from studio_worker.pipeline.speech_cleanup import PAUSE_KEEP, PAUSE_MIN, cleanup_cuts
 from studio_worker.pipeline.timeline import validate_decisions
 from studio_worker.pipeline.workdir import work_dir, write_json
 from studio_worker.runtime.stages import StageContext
-
-PAUSE_MIN = 1.5
-PAUSE_KEEP = 0.3  # kept on each side of a shortened pause
 
 
 def pause_cuts(
@@ -56,13 +54,13 @@ def edit_plan(ctx: StageContext, services: StageServices) -> None:
     status = "approved" if recording.get("mode") == "automatic" else "proposed"
     protected = [(d["start"], d["end"]) for d in ai if d["type"] != "keep"]
     decisions = [dict(d) for d in ai]
-    for start, end in pause_cuts(words, protected):
+    for start, end in cleanup_cuts(words, 0.0, duration, protected):
         decisions.append(
             {
                 "type": "pause",
                 "start": start,
                 "end": end,
-                "reason": "dlouhá pauza",
+                "reason": "pauza nebo zaváhání",
                 "source": "auto",
                 "status": status,
             }

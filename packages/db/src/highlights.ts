@@ -29,6 +29,9 @@ export type HighlightView = {
   updatedBy: string | null;
   segments?: Highlight['segments'];
   captionCues?: CaptionCue[];
+  playbackSegments?: { start: number; end: number }[];
+  timelineEdited?: boolean;
+  previewVersion?: string;
 };
 
 type HighlightRow = {
@@ -43,6 +46,9 @@ type HighlightRow = {
   updated_by: string | null;
   segments_json: string;
   cues_json: string | null;
+  playback_segments_json: string;
+  timeline_edited: number;
+  preview_version: string;
 };
 
 export class HighlightNotFoundError extends Error {
@@ -57,8 +63,12 @@ export const listHighlights = (db: StudioDatabase, recordingId: string): Highlig
     db
       .prepare(
         `SELECT h.id, h.slug, h.title, h.hook, h.start, h."end", h.selected, h.updated_by,
-                a.id AS preview_artifact_id, h.segments_json, c.cues_json
+                a.id AS preview_artifact_id, h.segments_json, c.cues_json,
+                h.playback_segments_json, CASE WHEN e.highlight_id IS NULL THEN 0 ELSE 1 END AS timeline_edited,
+                r.revision || ':' || h.updated_at AS preview_version
          FROM highlights h
+         JOIN recordings r ON r.id = h.recording_id
+         LEFT JOIN reel_timeline_edits e ON e.recording_id = h.recording_id AND e.highlight_id = h.id
          LEFT JOIN reel_captions c ON c.recording_id = h.recording_id AND c.highlight_id = h.id
          LEFT JOIN artifacts a
            ON a.object_key = h.preview_key AND a.recording_id = h.recording_id AND a.available = 1
@@ -77,6 +87,9 @@ export const listHighlights = (db: StudioDatabase, recordingId: string): Highlig
     updatedBy: row.updated_by,
     segments: JSON.parse(row.segments_json) as Highlight['segments'],
     captionCues: row.cues_json ? captionTrackSchema.parse(JSON.parse(row.cues_json)) : [],
+    playbackSegments: JSON.parse(row.playback_segments_json) as { start: number; end: number }[],
+    timelineEdited: row.timeline_edited === 1,
+    previewVersion: row.preview_version,
   }));
 
 /** Organizer choice in review; only while the recording awaits review. */
@@ -170,6 +183,7 @@ export const reviseReels = (
         recordingId,
       );
       if (settings) {
+        db.prepare('DELETE FROM reel_timeline_edits WHERE recording_id = ?').run(recordingId);
         db.prepare('DELETE FROM highlights WHERE recording_id = ?').run(recordingId);
         db.prepare('DELETE FROM reel_captions WHERE recording_id = ?').run(recordingId);
       }

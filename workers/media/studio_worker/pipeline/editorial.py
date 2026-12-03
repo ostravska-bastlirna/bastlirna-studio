@@ -16,6 +16,8 @@ from pydantic import ValidationError
 
 from studio_worker.contracts.chapters import Chapters
 from studio_worker.contracts.highlights import Highlights
+from studio_worker.pipeline.inputs import recording_profile
+from studio_worker.pipeline.reel_settings import reel_limits
 from studio_worker.pipeline.services import StageServices
 from studio_worker.pipeline.workdir import read_manifest, work_dir, write_manifest
 from studio_worker.runtime.stages import StageContext, StageError
@@ -135,11 +137,24 @@ def highlights(ctx: StageContext, _services: StageServices) -> None:
     transcript = json.loads(
         (work_dir(ctx.workspace) / "transcript.json").read_text(encoding="utf-8")
     )
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(data, dict) and data.get("highlights") == []:
+        # An empty proposal needs no recording-specific duration lookup, but still
+        # has to pass the contract before reporting the missing candidates.
+        validate_highlights(
+            data,
+            transcript,
+            min_seconds=ctx.settings.reel_min_seconds,
+            max_seconds=ctx.settings.reel_max_seconds,
+        )
+        raise _invalid("no_highlights", "no clip candidates for reels")
+    _, recording = recording_profile(ctx)
+    reel_min, reel_max = reel_limits(recording, ctx.settings)
     validated = validate_highlights(
-        json.loads(path.read_text(encoding="utf-8")),
+        data,
         transcript,
-        min_seconds=ctx.settings.reel_min_seconds,
-        max_seconds=ctx.settings.reel_max_seconds,
+        min_seconds=reel_min,
+        max_seconds=reel_max,
     )
     if not validated:
         # Reels were requested but there is nothing to cut them from. Fail here, before

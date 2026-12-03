@@ -285,6 +285,27 @@ export const NewRecordingForm = () => {
             />
           )}
         </Field>
+        <Field
+          name="reelDurationSeconds"
+          label={t('reelDuration')}
+          hint={t('reelDurationHint')}
+          error={error('reelDurationSeconds')}
+        >
+          {({ id, describedBy, invalid }) => (
+            <input
+              id={id}
+              name="reelDurationSeconds"
+              type="number"
+              min={5}
+              max={180}
+              step={1}
+              defaultValue={value('reelDurationSeconds') ?? ''}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              className={`${INPUT} sm:w-32`}
+            />
+          )}
+        </Field>
       </Group>
 
       <Group title={t('mode')}>

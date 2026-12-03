@@ -99,10 +99,12 @@ def test_automatic_mode_runs_to_completion_when_every_gate_passes(
     assert [(d["type"], d["status"]) for d in decisions] == [
         ("pause", "approved"),
         ("pause", "approved"),
+        ("pause", "approved"),
+        ("pause", "approved"),
     ]
     render = json.loads((prefix / "render.json").read_text())
-    # Two approved pause cuts (1.0 s and 1.2 s); the clean audio may end up to a frame early.
-    assert render["duration"] == pytest.approx(20.0 - 1.0 - 1.2, abs=2 / 30)
+    # Leading/trailing dead air and both gaps are cut, with 0.12 s word margins.
+    assert render["duration"] == pytest.approx(4.7, abs=2 / 30)
     ai = json.loads((prefix / "ai.json").read_text())
     assert (ai["model"], ai["review_required"]) == ("fake-model", False)
 

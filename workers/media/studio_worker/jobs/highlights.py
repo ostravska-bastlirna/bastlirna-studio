@@ -23,6 +23,8 @@ def store_candidates(
     candidates: Sequence[Mapping[str, Any]],
     preview_keys: Mapping[str, str],
     now: datetime | None = None,
+    *,
+    playback_ranges: Mapping[str, list[dict[str, Any]]] | None = None,
 ) -> None:
     """Replace the recording's candidates; `selected` starts from the AI's proposal."""
     stamp = iso(now or utcnow())
@@ -30,8 +32,9 @@ def store_candidates(
         conn.execute("DELETE FROM highlights WHERE recording_id = ?", (recording_id,))
         conn.executemany(
             "INSERT INTO highlights (recording_id, id, position, slug, title, hook, start, "
-            '"end", selected, preview_key, updated_by, updated_at, segments_json) '
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)",
+            '"end", selected, preview_key, updated_by, updated_at, '
+            "segments_json, playback_segments_json) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)",
             [
                 (
                     recording_id,
@@ -46,6 +49,7 @@ def store_candidates(
                     preview_keys.get(item["id"]),
                     stamp,
                     json.dumps(item.get("segments", [])),
+                    json.dumps((playback_ranges or {}).get(item["id"], [])),
                 )
                 for position, item in enumerate(candidates)
             ],

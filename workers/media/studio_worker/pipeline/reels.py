@@ -24,6 +24,7 @@ from studio_worker.jobs.highlights import (
     store_caption_track,
 )
 from studio_worker.jobs.queue import Progress
+from studio_worker.pipeline.audio_splice import edge_fades, splice_graph
 from studio_worker.pipeline.brand import Talk, talk_of
 from studio_worker.pipeline.captions import build_captions, build_edited_captions, load_font
 from studio_worker.pipeline.composition import BACKGROUND
@@ -39,6 +40,7 @@ from studio_worker.pipeline.reel_graphics import (
 )
 from studio_worker.pipeline.render import Alignment, _alignment, _window
 from studio_worker.pipeline.services import StageServices
+from studio_worker.pipeline.speech_cleanup import clean_highlight
 from studio_worker.pipeline.timeline import FPS, Segment
 from studio_worker.pipeline.workdir import read_manifest, work_dir, write_manifest
 from studio_worker.runtime.stages import StageContext, StageError
@@ -123,7 +125,10 @@ def _graph(
     )
     parts.append(f"[progress]{size}format=yuv420p[out]")
     # The end card has no speech: pad the clean audio with silence to the full length.
-    parts.append(f"[{audio_input}:a]apad=whole_dur={part.duration:.6f}[audio]")
+    parts.append(
+        f"[{audio_input}:a]atrim=duration={part.speech:.6f},asetpts=PTS-STARTPTS,"
+        f"{edge_fades(part.speech)},apad=whole_dur={part.duration:.6f}[audio]"
+    )
     return ";\n".join(parts) + "\n"
 
 
@@ -301,15 +306,10 @@ def _render_montage(
     listing.write_text(
         "".join(f"file '{_resolve(ctx, p['path'])}'\n" for p in parts), encoding="utf-8"
     )
-    audio = []
-    for i, part in enumerate(parts):
-        audio.append(
-            f"[1:a]atrim=start={part['start']:.6f}:duration={part['duration'] - part['outro']:.6f},"
-            f"asetpts=PTS-STARTPTS[a{i}]"
-        )
-    audio.append(
-        "".join(f"[a{i}]" for i in range(len(parts)))
-        + f"concat=n={len(parts)}:v=0:a=1,apad=whole_dur={offset:.6f}[audio]"
+    audio = splice_graph(
+        "[1:a]",
+        [(p["start"], p["end"]) for p in parts],
+        outro=parts[-1]["outro"],
     )
     output_dir = ctx.workspace / "output" / quality.folder if quality is FULL else folder.parent
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -325,7 +325,7 @@ def _render_montage(
         "-i",
         str(clean),
         "-filter_complex",
-        ";".join(audio),
+        audio,
         "-map",
         "0:v",
         "-map",
@@ -381,11 +381,13 @@ def _reel_sources(ctx: StageContext) -> list[tuple[str, Alignment]]:
 
 
 def _run(ctx: StageContext, services: StageServices, quality: Quality, only_selected: bool) -> None:
+    from studio_worker.jobs.reel_timeline import apply_timeline
+
     candidates = read_manifest(ctx.workspace, "highlights.validated.json")["highlights"]
     conn = connect(ctx.settings.database_path)
     try:
         chosen_ids = selected_ids(conn, ctx.claim.recording_id)
-        edits = {h["id"]: caption_override(conn, ctx.claim.recording_id, h) for h in candidates}
+        effective = {h["id"]: apply_timeline(conn, ctx.claim.recording_id, h) for h in candidates}
     finally:
         conn.close()
     if chosen_ids is not None:
@@ -405,6 +407,24 @@ def _run(ctx: StageContext, services: StageServices, quality: Quality, only_sele
     transcript = json.loads(
         (work_dir(ctx.workspace) / "transcript.json").read_text(encoding="utf-8")
     )
+    decision_path = work_dir(ctx.workspace) / "edit_decisions.json"
+    decisions = json.loads(decision_path.read_text())["decisions"] if decision_path.exists() else []
+    protected = [
+        (d["start"], d["end"])
+        for d in decisions
+        if (d["type"] == "keep" and d["status"] == "approved")
+        or (d["source"] == "auto" and d["status"] == "rejected")
+    ]
+    effective = {
+        h["id"]: clean_highlight(effective[h["id"]], transcript, protected) for h in chosen
+    }
+    conn = connect(ctx.settings.database_path)
+    try:
+        edits = {
+            hid: caption_override(conn, ctx.claim.recording_id, h) for hid, h in effective.items()
+        }
+    finally:
+        conn.close()
     clean = _resolve(ctx, read_manifest(ctx.workspace, "audio.json")["path"])
     _, recording = recording_profile(ctx)
     talk = talk_of(recording)
@@ -418,7 +438,14 @@ def _run(ctx: StageContext, services: StageServices, quality: Quality, only_sele
     for number, highlight in enumerate(chosen, start=1):
         ctx.check_cancelled()
         result = _render_reel(
-            ctx, highlight, sources, transcript, clean, talk, quality, edits.get(highlight["id"])
+            ctx,
+            effective[highlight["id"]],
+            sources,
+            transcript,
+            clean,
+            talk,
+            quality,
+            edits.get(highlight["id"]),
         )
         if quality is PREVIEW:
             # Reviewers watch previews in the web app before any final render exists.
@@ -435,9 +462,20 @@ def _run(ctx: StageContext, services: StageServices, quality: Quality, only_sele
         conn = connect(ctx.settings.database_path)
         try:
             for highlight, result in zip(chosen, results, strict=True):
-                store_caption_track(conn, ctx.claim.recording_id, highlight, result["caption_cues"])
+                store_caption_track(
+                    conn, ctx.claim.recording_id, effective[highlight["id"]], result["caption_cues"]
+                )
             store_candidates(
-                conn, ctx.claim.recording_id, chosen, {r["id"]: r["key"] for r in results}
+                conn,
+                ctx.claim.recording_id,
+                chosen,
+                {r["id"]: r["key"] for r in results},
+                playback_ranges={
+                    r["id"]: [
+                        {"start": p["start"], "end": p["end"]} for p in r.get("segments", [r])
+                    ]
+                    for r in results
+                },
             )
         finally:
             conn.close()

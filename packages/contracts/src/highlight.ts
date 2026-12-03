@@ -20,6 +20,12 @@ export const captionCueSchema = z
 export const captionTrackSchema = z.array(captionCueSchema).max(1000);
 export type CaptionCue = z.infer<typeof captionCueSchema>;
 
+/** Manual source ranges and exclusions on a reel's spoken timeline. */
+export const reelTimelineRangeSchema = z
+  .strictObject(timeRangeShape)
+  .refine(hasPositiveDuration, POSITIVE_DURATION_MESSAGE);
+export const reelTimelineRangesSchema = z.array(reelTimelineRangeSchema).min(1).max(100);
+
 export const highlightSchema = z
   .strictObject({
     id: z.string().regex(/^H[0-9]{2,}$/),

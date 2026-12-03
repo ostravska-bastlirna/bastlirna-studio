@@ -12,6 +12,7 @@ from studio_worker.contracts.youtube import Youtube
 from studio_worker.pipeline.editorial import load_chapters, validate_highlights
 from studio_worker.pipeline.inputs import recording_profile
 from studio_worker.pipeline.publish import publish
+from studio_worker.pipeline.reel_settings import reel_limits
 from studio_worker.pipeline.services import StageServices
 from studio_worker.pipeline.timeline import validate_decisions
 from studio_worker.pipeline.workdir import read_manifest, work_dir, write_json
@@ -48,6 +49,7 @@ def ai_editorial(ctx: StageContext, services: StageServices) -> None:
     _, recording = recording_profile(ctx)
     duration = main_duration(ctx)
     reel_settings = recording.get("reelSettings") or {}
+    reel_min, reel_max = reel_limits(recording, ctx.settings)
     inputs = EditorialInputs(
         transcript=transcript,
         main_duration=duration,
@@ -55,8 +57,8 @@ def ai_editorial(ctx: StageContext, services: StageServices) -> None:
         vocabulary=[str(v) for v in recording.get("vocabulary", [])],
         instructions=str(recording.get("editorialInstructions") or ""),
         automatic=recording.get("mode") == "automatic",
-        reel_min=ctx.settings.reel_min_seconds,
-        reel_max=ctx.settings.reel_max_seconds,
+        reel_min=reel_min,
+        reel_max=reel_max,
         reels_count=int(reel_settings.get("count", services.ai.reels_count))
         if "reels" in recording.get("outputs", [])
         else 0,

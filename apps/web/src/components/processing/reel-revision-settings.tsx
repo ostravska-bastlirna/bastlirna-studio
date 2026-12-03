@@ -11,10 +11,12 @@ export const ReelRevisionSettings = ({
   recordingId,
   mode,
   count,
+  durationSeconds,
 }: {
   recordingId: string;
   mode: 'montage' | 'sections';
   count: number;
+  durationSeconds?: number | undefined;
 }) => {
   const t = useTranslations();
   const router = useRouter();
@@ -34,6 +36,10 @@ export const ReelRevisionSettings = ({
               const result = await changeReelSettingsAction(recordingId, {
                 mode: form.get('mode'),
                 count: Number(form.get('count')),
+                durationSeconds:
+                  String(form.get('durationSeconds') ?? '').trim() === ''
+                    ? undefined
+                    : Number(form.get('durationSeconds')),
               });
               setError(result ? t(`actions.errors.${result.error}`) : null);
               if (!result) {
@@ -69,6 +75,21 @@ export const ReelRevisionSettings = ({
             className="w-24 border border-line bg-surface px-2 py-2 text-ink"
             required
           />
+          <label htmlFor={`${id}-duration`}>{t('newRecording.reelDuration')}</label>
+          <input
+            id={`${id}-duration`}
+            type="number"
+            name="durationSeconds"
+            min={5}
+            max={180}
+            step={1}
+            defaultValue={durationSeconds ?? ''}
+            aria-describedby={`${id}-duration-hint`}
+            className="w-24 border border-line bg-surface px-2 py-2 text-ink"
+          />
+          <p id={`${id}-duration-hint`} className="text-muted">
+            {t('newRecording.reelDurationHint')}
+          </p>
         </fieldset>
         <p className="text-muted">{t('reels.regenerateHint')}</p>
         <Button type="submit" disabled={pending}>

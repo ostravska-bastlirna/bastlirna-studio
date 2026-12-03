@@ -7,6 +7,7 @@ export * from './uploads';
 export * from './artifacts';
 export * from './workers';
 export * from './highlights';
+export * from './reel-timeline';
 export * from './metrics';
 export * from './overview';
 export * from './gallery';

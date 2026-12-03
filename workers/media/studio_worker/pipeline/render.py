@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from studio_worker.jobs.queue import Progress
+from studio_worker.pipeline.audio_splice import splice_graph
 from studio_worker.pipeline.composition import (
     BACKGROUND,
     FRAME_COLOR,
@@ -230,25 +231,17 @@ def _render_audio(
     outro: float,
     folder: Path,
 ) -> Path:
-    lines = [f"[0:a]asplit={len(segments)}" + "".join(f"[a{i}]" for i in range(len(segments)))]
-    labels: list[str] = []
-    if intro > 0:
-        lines.append(f"anullsrc=r=48000:cl=mono,atrim=duration={intro:.6f}[pre]")
-        labels.append("[pre]")
-    for i, segment in enumerate(segments):
-        lines.append(
-            f"[a{i}]atrim=start={segment.main_start:.6f}:end={segment.main_end:.6f},asetpts=PTS-STARTPTS[s{i}]"
-        )
-        labels.append(f"[s{i}]")
-    if outro > 0:
-        lines.append(f"anullsrc=r=48000:cl=mono,atrim=duration={outro:.6f}[post]")
-        labels.append("[post]")
-    lines.append(
-        "".join(labels)
-        + f"concat=n={len(labels)}:v=0:a=1,aformat=sample_rates=48000:channel_layouts=stereo[out]"
-    )
     graph = folder / "audio.graph"
-    graph.write_text(";\n".join(lines) + "\n", encoding="utf-8")
+    graph.write_text(
+        splice_graph(
+            "[0:a]",
+            [(s.main_start, s.main_end) for s in segments],
+            intro=intro,
+            outro=outro,
+            output="out",
+        ),
+        encoding="utf-8",
+    )
     output = folder / "audio.wav"
     ffmpeg(ctx, "-i", str(clean), "-/filter_complex", str(graph), "-map", "[out]",
            "-c:a", "pcm_s16le", str(output), log_name="render-audio", threads=1)  # fmt: skip

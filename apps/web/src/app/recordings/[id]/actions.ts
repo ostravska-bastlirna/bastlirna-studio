@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 
-import { reelSettingsSchema, stageNameSchema } from '@studio/contracts';
+import { reelSettingsSchema, reelTimelineRangesSchema, stageNameSchema } from '@studio/contracts';
 import { z } from 'zod';
 import {
   approveReview,
@@ -19,6 +19,9 @@ import {
   setHighlightSelected,
   saveReelCaptions,
   reviseReels,
+  saveReelTimeline,
+  resetReelTimeline,
+  InvalidReelTimelineError,
 } from '@studio/db';
 
 import { requireViewer } from '@/lib/auth/viewer';
@@ -43,6 +46,10 @@ const run = async (
   try {
     change(id, viewer.email);
   } catch (error) {
+    if (error instanceof InvalidReelTimelineError) {
+      return { error: 'invalid_input' };
+    }
+
     if (error instanceof InvalidTransitionError) {
       return { error: 'invalid_state' };
     }
@@ -147,6 +154,43 @@ export const saveReelCaptionsAction = async (
 
 export const reviseReelsAction = async (recordingId: string) =>
   run(recordingId, (id, actor) => reviseReels(writeDatabase(), id, actor));
+
+export const saveReelTimelineAction = async (
+  recordingId: string,
+  highlightId: string,
+  previewId: string,
+  version: string,
+  excluded: unknown,
+): Promise<ActionResult> => {
+  const parsed = reelTimelineRangesSchema.max(50).safeParse(excluded);
+  if (
+    !parsed.success ||
+    !HIGHLIGHT_ID.test(highlightId) ||
+    typeof version !== 'string' ||
+    version.length > 100
+  ) {
+    return { error: 'invalid_input' };
+  }
+
+  return run(recordingId, (id, actor) => {
+    saveReelTimeline(writeDatabase(), id, highlightId, previewId, version, parsed.data, actor);
+  });
+};
+
+export const resetReelTimelineAction = async (
+  recordingId: string,
+  highlightId: string,
+  previewId: string,
+  version: string,
+): Promise<ActionResult> => {
+  if (!HIGHLIGHT_ID.test(highlightId) || typeof version !== 'string' || version.length > 100) {
+    return { error: 'invalid_input' };
+  }
+
+  return run(recordingId, (id, actor) => {
+    resetReelTimeline(writeDatabase(), id, highlightId, previewId, version, actor);
+  });
+};
 
 export const changeReelSettingsAction = async (recordingId: string, settings: unknown) => {
   const parsed = reelSettingsSchema.safeParse(settings);

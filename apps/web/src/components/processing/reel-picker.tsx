@@ -11,6 +11,7 @@ import { reviseReelsAction, selectHighlightAction } from '@/app/recordings/[id]/
 import { VideoPlayer } from './video-player';
 import { ReelCaptionEditor } from './reel-caption-editor';
 import { ReelRevisionSettings } from './reel-revision-settings';
+import { ReelTimeline } from './reel-timeline';
 import { Button } from '@/components/ui/button';
 
 type ReelPickerProps = {
@@ -18,8 +19,10 @@ type ReelPickerProps = {
   highlights: HighlightView[];
   editable: boolean;
   revisionAllowed?: boolean;
+  timelineAllowed?: boolean;
   reelMode?: 'montage' | 'sections';
   reelCount?: number;
+  reelDurationSeconds?: number | undefined;
 };
 
 const clock = (seconds: number): string => {
@@ -41,8 +44,10 @@ export const ReelPicker = ({
   highlights,
   editable,
   revisionAllowed = false,
+  timelineAllowed = true,
   reelMode = 'sections',
   reelCount = 1,
+  reelDurationSeconds,
 }: ReelPickerProps) => {
   const t = useTranslations();
   const router = useRouter();
@@ -101,77 +106,96 @@ export const ReelPicker = ({
         </div>
       ) : null}
       {editable || revisionAllowed ? (
-        <ReelRevisionSettings recordingId={recordingId} mode={reelMode} count={reelCount} />
+        <ReelRevisionSettings
+          recordingId={recordingId}
+          mode={reelMode}
+          count={reelCount}
+          durationSeconds={reelDurationSeconds}
+        />
       ) : null}
       <ul className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-        {highlights.map((item) => (
-          <li
-            key={item.id}
-            className={`flex flex-col gap-3 border p-3 has-[form]:sm:col-span-2 has-[form]:xl:col-span-3 ${item.selected ? 'border-azure' : 'border-line'}`}
-          >
-            {item.previewArtifactId ? (
-              <VideoPlayer
-                portrait
-                src={`/api/recordings/${recordingId}/artifacts/${item.previewArtifactId}`}
-                label={t('reels.previewLabel', { title: item.title })}
-              />
-            ) : (
-              <p className="text-xs text-muted">{t('reels.noPreview')}</p>
-            )}
-            <p className="flex items-baseline justify-between gap-3 text-xs">
-              <span className={item.selected ? 'text-azure' : 'text-muted'}>
-                [{item.selected ? t('reels.selected') : t('reels.skipped')}]
-              </span>
-              <span className="text-muted tabular-nums">
-                {item.id}
-                {item.segments?.length ? '' : ` · ${clock(item.start)}–${clock(item.end)}`}
-              </span>
-            </p>
-            {item.segments?.length ? (
-              <div className="text-xs text-muted">
-                <p>
-                  {t('reels.duration', {
-                    seconds: Math.round(
-                      item.segments.reduce((sum, part) => sum + part.end - part.start, 0),
-                    ),
-                  })}
+        {highlights.map((item) => {
+          const ranges = item.playbackSegments?.length ? item.playbackSegments : item.segments;
+          return (
+            <li
+              key={item.id}
+              className={`flex flex-col gap-3 border p-3 has-[form]:sm:col-span-2 has-[form]:xl:col-span-3 has-[[data-reel-timeline]]:sm:col-span-2 has-[[data-reel-timeline]]:xl:col-span-3 ${item.selected ? 'border-azure' : 'border-line'}`}
+            >
+              {item.previewArtifactId && timelineAllowed && (editable || revisionAllowed) ? (
+                <ReelTimeline
+                  key={`${item.id}-${item.previewVersion}`}
+                  recordingId={recordingId}
+                  highlightId={item.id}
+                  title={item.title}
+                  previewId={item.previewArtifactId}
+                  version={item.previewVersion ?? ''}
+                  segments={ranges?.length ? ranges : [{ start: item.start, end: item.end }]}
+                  edited={item.timelineEdited ?? false}
+                />
+              ) : item.previewArtifactId ? (
+                <VideoPlayer
+                  portrait
+                  src={`/api/recordings/${recordingId}/artifacts/${item.previewArtifactId}`}
+                  label={t('reels.previewLabel', { title: item.title })}
+                />
+              ) : (
+                <p className="text-xs text-muted">{t('reels.noPreview')}</p>
+              )}
+              <p className="flex items-baseline justify-between gap-3 text-xs">
+                <span className={item.selected ? 'text-azure' : 'text-muted'}>
+                  [{item.selected ? t('reels.selected') : t('reels.skipped')}]
+                </span>
+                <span className="text-muted tabular-nums">
+                  {item.id}
+                  {ranges?.length ? '' : ` · ${clock(item.start)}–${clock(item.end)}`}
+                </span>
+              </p>
+              {ranges?.length ? (
+                <div className="text-xs text-muted">
+                  <p>
+                    {t('reels.duration', {
+                      seconds: Math.round(
+                        ranges.reduce((sum, part) => sum + part.end - part.start, 0),
+                      ),
+                    })}
+                  </p>
+                  <p>
+                    {t('reels.parts')}:{' '}
+                    {ranges.map((part) => `${clock(part.start)}–${clock(part.end)}`).join(', ')}
+                  </p>
+                </div>
+              ) : null}
+              <p className="text-sm text-ink">{item.title}</p>
+              <p className="text-xs text-muted">{item.hook}</p>
+              {item.updatedBy ? (
+                <p className="text-xs text-muted">
+                  {t('reels.changedBy', { who: item.updatedBy })}
                 </p>
-                <p>
-                  {t('reels.parts')}:{' '}
-                  {item.segments
-                    .map((part) => `${clock(part.start)}–${clock(part.end)}`)
-                    .join(', ')}
-                </p>
-              </div>
-            ) : null}
-            <p className="text-sm text-ink">{item.title}</p>
-            <p className="text-xs text-muted">{item.hook}</p>
-            {item.updatedBy ? (
-              <p className="text-xs text-muted">{t('reels.changedBy', { who: item.updatedBy })}</p>
-            ) : null}
-            {(editable || revisionAllowed) && item.captionCues?.length ? (
-              <ReelCaptionEditor
-                recordingId={recordingId}
-                highlightId={item.id}
-                cues={item.captionCues}
-              />
-            ) : null}
-            {editable ? (
-              <Button
-                tone="quiet"
-                aria-pressed={item.selected}
-                disabled={pending}
-                onClick={() => toggle(item)}
-              >
-                {busyId === item.id
-                  ? t('actions.working')
-                  : item.selected
-                    ? t('reels.unselect')
-                    : t('reels.select')}
-              </Button>
-            ) : null}
-          </li>
-        ))}
+              ) : null}
+              {(editable || revisionAllowed) && item.captionCues?.length ? (
+                <ReelCaptionEditor
+                  recordingId={recordingId}
+                  highlightId={item.id}
+                  cues={item.captionCues}
+                />
+              ) : null}
+              {editable ? (
+                <Button
+                  tone="quiet"
+                  aria-pressed={item.selected}
+                  disabled={pending}
+                  onClick={() => toggle(item)}
+                >
+                  {busyId === item.id
+                    ? t('actions.working')
+                    : item.selected
+                      ? t('reels.unselect')
+                      : t('reels.select')}
+                </Button>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
       {error ? (
         <p role="alert" className="text-xs text-amber">

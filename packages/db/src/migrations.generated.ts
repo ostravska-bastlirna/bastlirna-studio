@@ -30,4 +30,9 @@ export const MIGRATIONS = [
     name: '0006_reel_captions.sql',
     sql: "ALTER TABLE highlights ADD COLUMN segments_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(segments_json));\n\n-- Timing is produced by the worker. Organizers edit only text, preserving sync.\n-- No FK to highlights: preview regeneration replaces those rows atomically.\nCREATE TABLE reel_captions (\n  recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,\n  highlight_id TEXT NOT NULL,\n  signature TEXT NOT NULL,\n  cues_json TEXT NOT NULL CHECK (json_valid(cues_json)),\n  edited_by TEXT,\n  PRIMARY KEY (recording_id, highlight_id)\n) STRICT;\n\n-- Completed workspaces are removed. A revision rebuilds local media and restores\n-- the durable transcript; caption-only revisions also restore editorial decisions.\nCREATE TABLE reel_revisions (\n  recording_id TEXT PRIMARY KEY REFERENCES recordings(id) ON DELETE CASCADE,\n  reuse_editorial INTEGER NOT NULL CHECK (reuse_editorial IN (0, 1))\n) STRICT;\n",
   },
+  {
+    version: 7,
+    name: '0007_reel_timeline.sql',
+    sql: "-- The source ranges actually used by the current preview, in playback order.\nALTER TABLE highlights ADD COLUMN playback_segments_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(playback_segments_json));\n\n-- Keep edits independent of preview rows: regeneration atomically replaces highlights.\nCREATE TABLE reel_timeline_edits (\n  recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,\n  highlight_id TEXT NOT NULL,\n  source_signature TEXT NOT NULL,\n  segments_json TEXT NOT NULL CHECK (json_valid(segments_json)),\n  PRIMARY KEY (recording_id, highlight_id)\n) STRICT;\n",
+  },
 ] as const;

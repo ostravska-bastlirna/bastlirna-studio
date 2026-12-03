@@ -23,6 +23,8 @@ const RecordingPage = async ({ params }: RecordingPageProps) => {
     redirect(`/recordings/${id}/upload`);
   }
 
+  const reelSettings = getRecording(readDatabase(), id).input.reelSettings;
+
   return (
     <ProcessingView
       initial={recording}
@@ -30,8 +32,9 @@ const RecordingPage = async ({ params }: RecordingPageProps) => {
       initialWorker={workerHealth()}
       outputs={listOutputs(readDatabase(), id)}
       highlights={listHighlights(readDatabase(), id)}
-      reelMode={getRecording(readDatabase(), id).input.reelSettings?.mode ?? 'sections'}
-      reelCount={getRecording(readDatabase(), id).input.reelSettings?.count ?? 3}
+      reelMode={reelSettings?.mode ?? 'sections'}
+      reelCount={reelSettings?.count ?? 3}
+      reelDurationSeconds={reelSettings?.durationSeconds}
     />
   );
 };

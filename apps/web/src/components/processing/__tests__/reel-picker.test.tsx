@@ -40,13 +40,28 @@ const render = (highlights: HighlightView[], editable: boolean) =>
   );
 
 describe('ReelPicker', () => {
+  it('shows the actual cleaned playback duration and source passages', () => {
+    const item: HighlightView = {
+      ...candidate('H01', true, null),
+      segments: [{ startSentenceId: 'S0001', endSentenceId: 'S0002', start: 10, end: 50 }],
+      playbackSegments: [
+        { start: 10, end: 13 },
+        { start: 47, end: 50 },
+      ],
+    };
+    const html = render([item], true);
+    expect(html).toContain('výsledná délka 6 s');
+    expect(html).toContain('0:10–0:13, 0:47–0:50');
+  });
   it('shows each candidate with its state in text, preview and toggle', () => {
     const html = render([candidate('H01', true, 'ART1'), candidate('H02', false, null)], true);
 
     expect(html).toContain('k exportu 1 z 2 návrhů');
     expect(html).toContain('[vybráno]');
     expect(html).toContain('[nevybráno]');
-    expect(html).toContain('src="/api/recordings/REC/artifacts/ART1"');
+    expect(html).toContain('src="/api/recordings/REC/artifacts/ART1?revision=');
+    expect(html).toContain('Střih reelu');
+    expect(html).toContain('Označit k vystřižení');
     expect(html).toContain('Náhled není k dispozici.');
     expect(html).toContain('Celá obrazovka');
     expect(html).toContain('playsInline=""');
@@ -61,7 +76,21 @@ describe('ReelPicker', () => {
 
     expect(html).toContain('Výběr jde měnit jen během kontroly.');
     expect(html).not.toContain('<button');
+    expect(html).not.toContain('data-reel-timeline="true"');
     expect(render([], true)).toBe('');
+  });
+
+  it('prefills the optional duration when regenerating reels', () => {
+    const html = renderToStaticMarkup(
+      <ReelPicker
+        recordingId="REC"
+        highlights={[candidate('H01', true, null)]}
+        editable
+        reelDurationSeconds={90}
+      />,
+    );
+    expect(html).toMatch(/<input[^>]*name="durationSeconds"[^>]*value="90"/);
+    expect(html.match(/<input[^>]*name="durationSeconds"[^>]*>/)?.[0]).not.toContain('required');
   });
 
   it('explains a montage as one output with separate source ranges and offers completed revisions', () => {
