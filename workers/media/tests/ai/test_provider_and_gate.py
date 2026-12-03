@@ -12,7 +12,7 @@ from typing import Any, ClassVar
 
 import pytest
 
-from studio_worker.ai.provider import AIProviderError, OllamaProvider
+from studio_worker.ai.provider import AIProviderError, OllamaProvider, extract_json
 from studio_worker.ai.schemas import ChunkAnalysis, json_schema
 from studio_worker.ai.settings import AISettings, AISettingsError
 from studio_worker.jobs.queue import InvalidTransitionError, approve_review
@@ -123,11 +123,14 @@ def test_output_failures_have_safe_diagnostics(
 
     assert generation.data is None
     assert generation.problem == problem
-    assert generation.diagnostics == {
+    expected = {
         "done_reason": reason,
         "content_chars": len(message["content"]) if isinstance(message["content"], str) else 0,
         "thinking_chars": 17 if "thinking" in message else 0,
     }
+    if problem == "not JSON":
+        expected["content_shape"] = "none"
+    assert generation.diagnostics == expected
     assert "private reasoning" not in json.dumps(generation.diagnostics)
 
 
@@ -177,6 +180,33 @@ def test_malformed_content_is_returned_as_none(ollama: str) -> None:
     assert (
         OllamaProvider(_settings(ollama)).generate_json(system="", user="", schema={}).data is None
     )
+
+
+@pytest.mark.parametrize(
+    ("content", "shape"),
+    [
+        ('{"ok": true}', "json"),
+        ('```json\n{"ok": true}\n```', "fenced"),
+        ('Here is the analysis:\n```\n{"ok": true}\n```\nDone.', "fenced"),
+        ('Sure, the answer {not this} is: {"ok": true} as requested.', "embedded"),
+        ('<think>\n\n</think>\n\n{"ok": true}', "think_tag"),
+    ],
+)
+def test_json_is_extracted_when_the_model_ignores_format(content: str, shape: str) -> None:
+    assert extract_json(content) == ({"ok": True}, shape)
+
+
+def test_thinking_braces_are_never_parsed_as_the_answer() -> None:
+    assert extract_json('<think>{"ok": true}</think> no answer') == (None, "none")
+
+
+def test_wrapped_answer_reaches_the_caller_with_its_shape(ollama: str) -> None:
+    _Handler.reply = {"message": {"content": '```json\n{"ok": true}\n```'}, "done_reason": "stop"}
+
+    generation = OllamaProvider(_settings(ollama)).generate_json(system="", user="", schema={})
+
+    assert (generation.data, generation.problem) == ({"ok": True}, None)
+    assert generation.diagnostics["content_shape"] == "fenced"
 
 
 def test_unreachable_ollama_raises_a_provider_error() -> None:

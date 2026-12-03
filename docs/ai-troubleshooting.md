@@ -31,6 +31,18 @@ This is a plausible explanation, not proof about the installed server.
 - Raw content and thinking are never saved in diagnostics. Thinking is never parsed as
   the answer. Pydantic and transcript validation still apply to every accepted answer.
 
+## Answers outside the JSON constraint (2026-12-03)
+
+A second run with prompt `2026-12-02.3` failed the same way: every request ended with
+`done_reason=stop`, 1,191–1,913 content characters and no thinking, and still was "not
+JSON". The model was writing a complete answer that ignored `format`, which matches the
+Qwen3.5 `think=false` issue above. The provider now also accepts the JSON object when it
+is wrapped in a Markdown code fence, surrounded by prose, or preceded by a `<think>` block
+(which is dropped, never parsed). Each request records `diagnostics.content_shape`:
+`json`, `think_tag`, `fenced`, `embedded` or `none`. The answer is still validated against
+the schema and the transcript. If runs keep showing `none`, the content is not JSON at all
+and the comparison below is the next step.
+
 ## Controlled comparison before changing the default model
 
 Do not upgrade the shared Ollama, pull models, or run inference on the shared server
