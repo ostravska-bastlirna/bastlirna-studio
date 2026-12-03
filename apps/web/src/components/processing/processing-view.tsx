@@ -24,6 +24,7 @@ import { TypedPrompt } from '@/components/ui/typed-prompt';
 
 import { LogTail } from './log-tail';
 import { OutputsList } from './outputs-list';
+import { formatDuration, pipelineSeconds } from './pipeline-duration';
 import { padState, PipelineTrace, type TraceStage } from './pipeline-trace';
 import { RecordingActions } from './recording-actions';
 import { ReelPicker } from './reel-picker';
@@ -112,6 +113,7 @@ export const ProcessingView = ({
   const failed = view.stages.find((stage) => stage.status === 'failed') ?? null;
   const done = view.stages.filter((stage) => stage.status === 'succeeded').length;
   const stageLabel = (name: string) => t(`stage.${name}`);
+  const totalSeconds = view.status === 'COMPLETED' ? pipelineSeconds(view.stages) : null;
 
   const trace: TraceStage[] = view.stages.map((stage) => {
     const state = padState(stage, view.status);
@@ -189,6 +191,11 @@ export const ProcessingView = ({
           <span className="text-muted">
             {t('processing.steps', { done, total: view.stages.length })}
           </span>
+          {totalSeconds !== null ? (
+            <span className="text-muted">
+              {t('processing.totalTime', { time: formatDuration(totalSeconds) })}
+            </span>
+          ) : null}
         </p>
         {view.status === 'AWAITING_REVIEW' ? (
           <p className="max-w-[70ch] border border-amber px-4 py-3 text-sm text-amber">

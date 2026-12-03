@@ -80,6 +80,7 @@
     "failedHint": "Krok {stage} selhal ({code}). Zkus ho spustit znovu, nebo se podívej do logu.",
     "back": "Zpět na přehled",
     "steps": "{done} z {total} kroků",
+    "totalTime": "zpracování celkem {time}",
     "worker": {
       "paused": "[čeká] Server teď nepřijímá novou práci: {reasons}. Nahrávka zůstává ve frontě a spustí se sama, jakmile bude rezerva.",
       "silent": "[chyba] Zpracovací worker se přestal hlásit. Nahrávka čeká ve frontě; zkontroluj kontejner workeru.",
