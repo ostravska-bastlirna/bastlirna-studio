@@ -21,11 +21,13 @@ from studio_worker.jobs.highlights import (
     store_caption_track,
 )
 from studio_worker.jobs.queue import Claim
+from studio_worker.pipeline.brand import Talk
 from studio_worker.pipeline.captions import build_captions, build_edited_captions
 from studio_worker.pipeline.check import _check_reel
 from studio_worker.pipeline.editorial import highlights, validate_highlights
 from studio_worker.pipeline.media import probe
 from studio_worker.pipeline.metadata import build_cues, youtube_issues
+from studio_worker.pipeline.reel_graphics import OUTRO_SECONDS, Part, render_track
 from studio_worker.pipeline.reels import FULL, PREVIEW, Quality, _render_reel, reels
 from studio_worker.pipeline.registry import build_stages
 from studio_worker.pipeline.render import Alignment
@@ -40,6 +42,7 @@ from tests.jobs.conftest import add_recording, new_id
 from tests.media_fixtures import MediaFixtures
 from tests.pipeline.test_pipeline import PLANS, ROOMY, _create, _errors, _manifest, fake_transcriber
 
+TALK = Talk(title="Meteostanice", speaker="Test", event="Bastlírna #12", date="5. 12. 2026")
 FULL_PLAN = [
     *PLANS["camera_mic_screen"], "highlights", "previews", "render", "reels", "check", "metadata",
     "persist",
@@ -70,7 +73,7 @@ def test_renders_twenty_caption_overlays(
         [("video", Alignment(media.single_video, 20, 0, 1))],
         transcript,
         media.microphone,
-        "Test",
+        TALK,
         quality,
     )
 
@@ -80,7 +83,9 @@ def test_renders_twenty_caption_overlays(
     video = next(s for s in info["streams"] if s["codec_type"] == "video")
     audio = next(s for s in info["streams"] if s["codec_type"] == "audio")
     assert (video["width"], video["height"]) == ((540, 960) if quality is PREVIEW else (1080, 1920))
-    assert int(video["nb_frames"]) == 30
+    # One second of speech plus the end card, audio padded to the same length.
+    assert int(video["nb_frames"]) == round((1 + OUTRO_SECONDS) * 30)
+    assert result["duration"] == pytest.approx(1 + OUTRO_SECONDS)
     assert audio["codec_name"] == "aac"
 
 
@@ -268,12 +273,12 @@ def test_montage_renders_only_its_ranges(
         [("video", Alignment(media.single_video, 20, 0, 1))],
         {"segments": []},
         clean,
-        "Test",
+        TALK,
         FULL,
     )
     info = probe(ctx, tmp_path / result["path"], tmp_path / "montage-probe.json")
-    assert result["duration"] == 2
-    assert float(info["format"]["duration"]) == pytest.approx(2, abs=0.07)
+    assert result["duration"] == pytest.approx(2 + OUTRO_SECONDS)
+    assert float(info["format"]["duration"]) == pytest.approx(2 + OUTRO_SECONDS, abs=0.07)
     assert [s["offset"] for s in result["segments"]] == [0, 1]
     assert _check_reel(ctx, result, None) == []
 
@@ -370,7 +375,7 @@ def test_reels_follow_the_review_selection_and_fail_without_one(
     assert raised.value.retryable is False
 
 
-def test_captions_keep_clitics_with_the_next_word_and_use_two_lines() -> None:
+def test_captions_are_short_one_line_phrases_with_word_times() -> None:
     font = ImageFont.load_default(40)
     words = [
         {"text": t, "start": i * 0.3, "end": i * 0.3 + 0.25}
@@ -395,8 +400,12 @@ def test_captions_keep_clitics_with_the_next_word_and_use_two_lines() -> None:
 
     captions = build_captions(words, offset=0.0, font=font, max_width=420, keywords=["ESP32"])
 
-    assert all(len(c.lines) <= 2 for c in captions)
+    assert all(len(c.lines) == 1 for c in captions)
     for caption in captions:
+        assert len(caption.times) == len(caption.tokens)
+        assert list(caption.times) == sorted(caption.times)
+        # At most four word groups; a one-letter word travels with the next word.
+        assert len([t for t, _ in caption.tokens if t not in {"s", "a", "v"}]) <= 4
         for line in caption.lines:
             assert line[-1][0] not in {"s", "a", "v"}, "a one-letter word ended a line"
     flat = [token for c in captions for line in c.lines for token in line]
@@ -455,3 +464,34 @@ def test_subtitle_cues_follow_the_cut_video() -> None:
 def test_stage_ids_exist_in_the_state_machine() -> None:
     assert set(FULL_PLAN) <= set(STAGE_NAMES)
     assert new_id() != new_id()
+
+
+def test_captions_break_at_commas() -> None:
+    font = ImageFont.load_default(40)
+    words = [
+        {"text": t, "start": i * 0.3, "end": i * 0.3 + 0.25}
+        for i, t in enumerate(["Ahoj,", "dnes", "stavíme", "stanici."])
+    ]
+    captions = build_captions(words, offset=0.0, font=font, max_width=2000)
+    assert [c.text for c in captions] == ["Ahoj,", "dnes stavíme stanici."]
+
+
+def test_graphics_track_steps_through_states(tmp_path: Path, fallback_font: None) -> None:
+    font = ImageFont.load_default(40)
+    words = [
+        {"text": t, "start": 0.5 + i * 0.3, "end": 0.5 + i * 0.3 + 0.25}
+        for i, t in enumerate(["Ahoj", "světe", "bastlíři."])
+    ]
+    captions = build_captions(words, offset=0.0, font=font, max_width=900)
+    part = Part(layout="camera", speech=4.0, intro=True, wipe=True, outro=OUTRO_SECONDS)
+
+    track = render_track(tmp_path, title="Meteostanice", talk=TALK, captions=captions, part=part)
+
+    lines = track.listing.read_text(encoding="utf-8").splitlines()
+    durations = [float(line.split()[1]) for line in lines if line.startswith("duration")]
+    assert sum(durations) == pytest.approx(part.duration, abs=1e-4)
+    assert all(d > 0 for d in durations)
+    # Typing, cursor, card, wipe, three words and the end card each add states.
+    assert track.images > 20
+    assert len(list(tmp_path.glob("track-*.png"))) == track.images
+    assert 0 < track.max_caption_width <= 1080
