@@ -135,6 +135,20 @@ export const StatusBarView = ({ state }: { state: StatusBarState }) => {
           </p>
         )}
       </div>
+      {state.status === 'ready' && state.summary.history?.length ? (
+        <details className="border-t border-line bg-surface px-4 py-1 text-muted sm:px-8">
+          <summary className="mx-auto max-w-6xl cursor-pointer">{t('history')}</summary>
+          <ul className="mx-auto max-w-6xl space-y-1 py-2">
+            {state.summary.history.map((entry) => (
+              <li key={entry.id}>
+                <Link href={`/recordings/${entry.id}`} className="underline hover:text-azure">
+                  [chyba] {entry.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </div>
   );
 };
@@ -154,10 +168,11 @@ export const StatusBar = () => {
       controller = new AbortController();
 
       try {
-        const response = await fetch('/api/status', {
-          cache: 'no-store',
-          signal: controller.signal,
-        });
+        const recordingId = /^\/recordings\/([0-9A-HJKMNP-TV-Z]{26})(?:\/|$)/.exec(pathname)?.[1];
+        const response = await fetch(
+          recordingId ? `/api/status?recordingId=${recordingId}` : '/api/status',
+          { cache: 'no-store', signal: controller.signal },
+        );
 
         if (!response.ok) {
           throw new Error(`status ${response.status}`);

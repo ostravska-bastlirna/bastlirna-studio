@@ -9,9 +9,9 @@ import { ReelPicker } from '../reel-picker';
 // next-intl ships ESM only; a minimal translator over the real Czech messages.
 jest.mock('next-intl', () => ({
   useTranslations:
-    () =>
+    (namespace?: string) =>
     (key: string, values: Record<string, unknown> = {}) => {
-      const text = key
+      const text = (namespace ? `${namespace}.${key}` : key)
         .split('.')
         .reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], messages);
 
@@ -48,6 +48,8 @@ describe('ReelPicker', () => {
     expect(html).toContain('[nevybráno]');
     expect(html).toContain('src="/api/recordings/REC/artifacts/ART1"');
     expect(html).toContain('Náhled není k dispozici.');
+    expect(html).toContain('Celá obrazovka');
+    expect(html).toContain('playsInline=""');
     expect(html).toContain('5:12–1:02:35');
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain('Nevybírat');

@@ -1,5 +1,11 @@
 import { ACCESS_HEADER, AccessDeniedError, verifyAccess } from '@/lib/auth/access';
-import { failureCounts, listRecordings, workerHealth } from '@/lib/data/recordings';
+import {
+  failureCounts,
+  findRecording,
+  listRecordings,
+  parseRecordingId,
+  workerHealth,
+} from '@/lib/data/recordings';
 import { summarizeStatus } from '@/lib/status/summary';
 
 export const dynamic = 'force-dynamic';
@@ -14,9 +20,19 @@ export const GET = async (request: Request) => {
     return new Response(null, { status: forbidden ? 403 : 401 });
   }
 
-  const recordings = listRecordings();
+  const requestedId = new URL(request.url).searchParams.get('recordingId');
+  const recordingId = requestedId === null ? undefined : parseRecordingId(requestedId);
+  if (recordingId === null) {
+    return new Response(null, { status: 400 });
+  }
 
-  return Response.json(summarizeStatus(recordings, workerHealth(), failureCounts(recordings)), {
-    headers: { 'cache-control': 'private, no-store' },
-  });
+  const current = recordingId ? findRecording(recordingId) : null;
+  const recordings = recordingId ? (current ? [current] : []) : listRecordings();
+
+  return Response.json(
+    summarizeStatus(recordings, workerHealth(), failureCounts(recordings), recordingId),
+    {
+      headers: { 'cache-control': 'private, no-store' },
+    },
+  );
 };

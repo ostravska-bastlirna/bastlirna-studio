@@ -331,3 +331,68 @@ def test_deleting_a_recording_stops_its_running_command_without_recreating_jobs(
         conn.execute("SELECT * FROM stages WHERE recording_id = ?", (recording,)).fetchall() == []
     )
     assert not worker.run_once(conn, threading.Event())
+
+
+@pytest.mark.parametrize("mode", ["review", "automatic"])
+def test_quality_findings_pause_for_review_and_resume_without_rechecking(
+    conn: sqlite3.Connection,
+    db_path: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
+) -> None:
+    import importlib
+    import json
+
+    from studio_worker.jobs.queue import approve_review
+    from studio_worker.pipeline.check import check
+    from studio_worker.pipeline.services import StageServices
+    from studio_worker.storage.store import LocalObjectStore
+
+    recording, stages = add_recording(
+        conn, ["review", "check", "persist"], status="RENDERING", mode=mode
+    )
+    conn.execute("UPDATE stages SET status = 'succeeded' WHERE id = ?", (stages["review"],))
+    settings = _settings(db_path, tmp_path)
+    work = settings.workspace_dir / recording / "work"
+    work.mkdir(parents=True)
+    (work / "reels.json").write_text(json.dumps({"reels": [{"id": "H01", "path": "reel.mp4"}]}))
+    (work / "probe.json").write_text(json.dumps({"profile": "single_video"}))
+    (work.parent / "reel.mp4").write_bytes(b"review media")
+    module = importlib.import_module("studio_worker.pipeline.check")
+    monkeypatch.setattr(module, "_alignment", lambda *_args: None)
+    monkeypatch.setattr(module, "_check_reel", lambda *_args: ["not 1080x1920"])
+    services = StageServices(store=LocalObjectStore(tmp_path / "store"), transcriber=lambda _r: [])
+    worker = Worker(
+        settings,
+        stages={"check": lambda ctx: check(ctx, services), "persist": _write_marker},
+        probes=ROOMY,
+    )
+
+    assert _drain(worker, conn) == 1
+    assert recording_status(conn, recording) == "AWAITING_REVIEW"
+    assert stage_status(conn, stages["check"]) == "succeeded"
+    assert stage_status(conn, stages["persist"]) == "pending"
+    reason = conn.execute(
+        "SELECT status_reason FROM recordings WHERE id = ?", (recording,)
+    ).fetchone()[0]
+    assert "H01" in reason and "not 1080x1920" in reason
+    assert (
+        conn.execute(
+            "SELECT count(*) FROM recording_events WHERE recording_id = ? AND level = 'error'",
+            (recording,),
+        ).fetchone()[0]
+        == 0
+    )
+    assert (work / "check.json").exists()
+    assert {
+        row[0]
+        for row in conn.execute(
+            "SELECT kind FROM artifacts WHERE recording_id = ? AND available = 1", (recording,)
+        )
+    } == {"reel", "metadata"}
+
+    approve_review(conn, recording_id=recording, actor="organizer")
+    assert _drain(worker, conn) == 1
+    assert recording_status(conn, recording) == "COMPLETED"
+    assert _attempt(conn, stages["check"]) == 1

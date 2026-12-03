@@ -5,6 +5,8 @@ import { useEffect, useId, useRef, useState, useTransition, type DragEvent } fro
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 
+import { formatBytes } from '@/lib/format-bytes';
+
 import { ROLE_EXTENSIONS, type UploadRole } from '@studio/contracts';
 import type { UploadProblem, UploadView } from '@studio/db';
 
@@ -55,20 +57,7 @@ type UploadBoardProps = {
   maxBytes: number;
 };
 
-const units = ['B', 'kB', 'MB', 'GB', 'TB'];
-const number = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1 });
-
-export const formatBytes = (bytes: number) => {
-  let value = bytes;
-  let unit = 0;
-
-  while (value >= 1000 && unit < units.length - 1) {
-    value /= 1000;
-    unit += 1;
-  }
-
-  return `${number.format(value)} ${units[unit]}`;
-};
+export { formatBytes } from '@/lib/format-bytes';
 
 const byName = (a: File, b: File) => a.name.localeCompare(b.name, 'cs', { numeric: true });
 

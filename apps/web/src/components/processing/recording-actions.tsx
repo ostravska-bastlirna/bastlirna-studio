@@ -10,6 +10,7 @@ import type { RecordingStatus } from '@studio/contracts';
 import {
   type ActionResult,
   approveAction,
+  acceptQualityAction,
   cancelAction,
   rerunFromAction,
   retryAction,
@@ -23,7 +24,7 @@ const CANCELLABLE: RecordingStatus[] = ['QUEUED', 'PROCESSING', 'AWAITING_REVIEW
 type RecordingActionsProps = {
   recordingId: string;
   status: RecordingStatus;
-  stages: RerunStage[];
+  stages: (RerunStage & { errorCode?: string | null })[];
 };
 
 /** Approve, retry, rerun and cancel; cancelling asks for confirmation on the page itself. */
@@ -43,6 +44,12 @@ export const RecordingActions = ({ recordingId, status, stages }: RecordingActio
       router.refresh();
     });
 
+  const canAcceptQuality =
+    status === 'FAILED' &&
+    stages.some(
+      (stage) =>
+        stage.name === 'check' && stage.status === 'failed' && stage.errorCode === 'check_failed',
+    );
   const canCancel = CANCELLABLE.includes(status);
 
   if (status !== 'AWAITING_REVIEW' && status !== 'FAILED' && !canCancel) {
@@ -55,6 +62,11 @@ export const RecordingActions = ({ recordingId, status, stages }: RecordingActio
         {status === 'AWAITING_REVIEW' ? (
           <Button disabled={pending} onClick={() => act(approveAction)}>
             {pending ? t('working') : t('approve')}
+          </Button>
+        ) : null}
+        {canAcceptQuality ? (
+          <Button disabled={pending} onClick={() => act(acceptQualityAction)}>
+            {pending ? t('working') : t('acceptQuality')}
           </Button>
         ) : null}
         {status === 'FAILED' ? (
@@ -70,6 +82,9 @@ export const RecordingActions = ({ recordingId, status, stages }: RecordingActio
       </div>
       {status === 'AWAITING_REVIEW' ? (
         <p className="text-xs text-muted">{t('approveHint')}</p>
+      ) : null}
+      {canAcceptQuality ? (
+        <p className="max-w-[70ch] text-xs text-amber">{t('acceptQualityHint')}</p>
       ) : null}
       {status === 'FAILED' ? <p className="text-xs text-muted">{t('retryHint')}</p> : null}
       {status === 'FAILED' ? (

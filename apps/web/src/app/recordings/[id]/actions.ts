@@ -6,6 +6,7 @@ import { reelSettingsSchema, stageNameSchema } from '@studio/contracts';
 import { z } from 'zod';
 import {
   approveReview,
+  acceptQualityFindings,
   deleteRecording,
   getRecording,
   HighlightNotFoundError,
@@ -72,6 +73,12 @@ export const cancelAction = async (recordingId: string) =>
 export const retryAction = async (recordingId: string) =>
   run(recordingId, (id) => {
     retryFailed(writeDatabase(), id, { extraAttempts: 1 });
+  });
+
+/** Explicit organizer acceptance of a legacy check_failed; never skips execution errors. */
+export const acceptQualityAction = async (recordingId: string) =>
+  run(recordingId, (id, actor) => {
+    acceptQualityFindings(writeDatabase(), id, actor);
   });
 
 const RERUNNABLE = new Set(['succeeded', 'failed']);

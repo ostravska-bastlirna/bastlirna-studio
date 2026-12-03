@@ -40,6 +40,7 @@ from studio_worker.runtime.stages import (
     StageContext,
     StageError,
     StageRegistry,
+    StageReviewRequiredError,
 )
 from studio_worker.runtime.workspace import recording_workspace, remove_recording_workspace
 
@@ -309,6 +310,7 @@ class Worker:
         thread = threading.Thread(target=beat.run, name="heartbeat", daemon=True)
         thread.start()
         error: StageError | None = None
+        review_reason: str | None = None
         log.info("stage started", extra=_fields(claim))
         try:
             context = StageContext(
@@ -328,6 +330,8 @@ class Worker:
             handler(context)
         except StageCancelledError:
             pass
+        except StageReviewRequiredError as review:
+            review_reason = str(review)
         except StageError as stage_error:
             error = stage_error
         except Exception as unexpected:  # recorded as a retryable failure
@@ -336,10 +340,15 @@ class Worker:
         finally:
             beat.done.set()
             thread.join(timeout=10)
-        self._record(conn, claim, beat, error)
+        self._record(conn, claim, beat, error, review_reason)
 
     def _record(
-        self, conn: sqlite3.Connection, claim: Claim, beat: _Heartbeat, error: StageError | None
+        self,
+        conn: sqlite3.Connection,
+        claim: Claim,
+        beat: _Heartbeat,
+        error: StageError | None,
+        review_reason: str | None = None,
     ) -> None:
         worker_id = self.settings.worker_id
         try:
@@ -382,9 +391,15 @@ class Worker:
                 else:
                     log.warning("stage failed, will retry", extra=fields)
             else:
-                complete(conn, stage_id=claim.stage_id, worker_id=worker_id)
-                log.info("stage succeeded", extra=_fields(claim))
-                self._automatic_review(conn, claim.recording_id)
+                complete(
+                    conn, stage_id=claim.stage_id, worker_id=worker_id, review_reason=review_reason
+                )
+                log.info(
+                    "stage needs review" if review_reason else "stage succeeded",
+                    extra=_fields(claim),
+                )
+                if review_reason is None:
+                    self._automatic_review(conn, claim.recording_id)
         except LeaseLostError:
             log.warning("lease lost before recording outcome", extra=_fields(claim))
             return

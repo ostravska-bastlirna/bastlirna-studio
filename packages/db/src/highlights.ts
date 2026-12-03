@@ -97,7 +97,12 @@ export const setHighlightSelected = (
         throw new RecordingNotFoundError(recordingId);
       }
 
-      if (recording.status !== 'AWAITING_REVIEW') {
+      const qualityChecked = db
+        .prepare(
+          "SELECT 1 FROM stages WHERE recording_id = ? AND name = 'check' AND status = 'succeeded'",
+        )
+        .get(recordingId);
+      if (recording.status !== 'AWAITING_REVIEW' || qualityChecked) {
         throw new InvalidTransitionError(
           recording.status as InvalidTransitionError['from'],
           'AWAITING_REVIEW',

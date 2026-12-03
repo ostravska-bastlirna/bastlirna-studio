@@ -140,6 +140,10 @@ export const ProcessingView = ({
         }
       : undefined;
 
+  const qualityReview =
+    view.status === 'AWAITING_REVIEW' &&
+    view.stages.some((stage) => stage.name === 'check' && stage.status === 'succeeded');
+  const issues = events.filter((event) => event.level === 'warning' || event.level === 'error');
   const attention = view.status === 'AWAITING_REVIEW' || view.status === 'FAILED';
 
   // Why active work does not move: a silent worker always matters, a paused one only
@@ -202,14 +206,22 @@ export const ProcessingView = ({
             {view.statusReason ?? t('processing.waitingForYou')}
           </p>
         ) : null}
+        {qualityReview ? (
+          <p className="max-w-[70ch] text-sm text-amber">{t('processing.qualityReview')}</p>
+        ) : null}
         <RecordingActions recordingId={view.id} status={view.status} stages={view.stages} />
         <DeleteRecording recordingId={view.id} title={view.talkTitle} returnToList />
         {failed ? (
           <p className="max-w-[70ch] border border-amber px-4 py-3 text-sm text-amber">
-            {t('processing.failedHint', {
-              stage: stageLabel(failed.name),
-              code: failed.errorCode ?? '?',
-            })}
+            {t(
+              failed.name === 'check' && failed.errorCode === 'check_failed'
+                ? 'processing.failedQualityHint'
+                : 'processing.failedHint',
+              {
+                stage: stageLabel(failed.name),
+                code: failed.errorCode ?? '?',
+              },
+            )}
           </p>
         ) : null}
       </section>
@@ -252,24 +264,36 @@ export const ProcessingView = ({
           <ReelPicker
             recordingId={view.id}
             highlights={highlights}
-            editable={view.status === 'AWAITING_REVIEW'}
-            revisionAllowed={['COMPLETED', 'FAILED'].includes(view.status)}
+            editable={view.status === 'AWAITING_REVIEW' && !qualityReview}
+            revisionAllowed={qualityReview || ['COMPLETED', 'FAILED'].includes(view.status)}
             reelMode={reelMode}
             reelCount={reelCount}
           />
 
-          <TerminalWindow
-            label={t('processing.log')}
-            status={
-              <span className={status === 'live' ? 'text-azure' : 'text-amber'}>
-                {t(`processing.${status}`)}
-              </span>
-            }
-          >
-            <LogTail events={events} empty={t('processing.logEmpty')} stageLabel={stageLabel} />
-          </TerminalWindow>
+          {view.status !== 'COMPLETED' ? (
+            <TerminalWindow
+              label={t('processing.log')}
+              status={
+                <span className={status === 'live' ? 'text-azure' : 'text-amber'}>
+                  {t(`processing.${status}`)}
+                </span>
+              }
+            >
+              <LogTail events={events} empty={t('processing.logEmpty')} stageLabel={stageLabel} />
+            </TerminalWindow>
+          ) : null}
 
           <OutputsList recordingId={view.id} outputs={outputs} />
+          {issues.length > 0 ? (
+            <details className="border border-line p-4">
+              <summary className="cursor-pointer text-xs text-muted">
+                {t('processing.issueHistory')} ({issues.length})
+              </summary>
+              <div className="pt-4">
+                <LogTail events={issues} empty={t('processing.logEmpty')} stageLabel={stageLabel} />
+              </div>
+            </details>
+          ) : null}
         </div>
       </div>
     </main>

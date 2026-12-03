@@ -43,7 +43,7 @@ describe('summarizeStatus', () => {
     });
   });
 
-  it('reports a failed recording by its failed stage, not the pending ones after it', () => {
+  it('reports the current failed recording by its failed stage', () => {
     const summary = summarizeStatus(
       [
         recording('a', 'FAILED', [
@@ -53,6 +53,8 @@ describe('summarizeStatus', () => {
         ]),
       ],
       READY,
+      {},
+      'a',
     );
 
     expect(summary.segments).toEqual([
@@ -94,8 +96,8 @@ describe('summarizeStatus', () => {
     const failed = recording('f', 'FAILED', [['highlights', 'failed']]);
 
     expect(summarizeStatus([running], READY).tone).toBe('active');
-    expect(summarizeStatus([recording('v', 'AWAITING_REVIEW')], READY).tone).toBe('active');
-    expect(summarizeStatus([running, failed], READY, { f: 1 }).tone).toBe('error');
+    expect(summarizeStatus([recording('v', 'AWAITING_REVIEW')], READY).tone).toBe('error');
+    expect(summarizeStatus([running, failed], READY, { f: 1 }).tone).toBe('active');
     // A retried recording runs again: back to azure.
     expect(
       summarizeStatus([recording('f', 'PROCESSING', [['highlights', 'running']])], READY).tone,
@@ -105,7 +107,7 @@ describe('summarizeStatus', () => {
   it('turns red once the same stage failed again', () => {
     const failed = recording('f', 'FAILED', [['highlights', 'failed']]);
 
-    expect(summarizeStatus([failed], READY, { f: 2 }).tone).toBe('critical');
+    expect(summarizeStatus([failed], READY, { f: 2 }, 'f').tone).toBe('critical');
   });
 
   it('orders segments by urgency', () => {
@@ -120,7 +122,6 @@ describe('summarizeStatus', () => {
     );
 
     expect(summary.segments.map((segment) => segment.kind)).toEqual([
-      'failed',
       'waiting',
       'running',
       'review',
@@ -149,4 +150,29 @@ describe('summarizeStatus', () => {
       summarizeStatus([recording('p', 'PROCESSING', [['render', 'running']])], silent).worker,
     ).toBeNull();
   });
+});
+
+test('keeps past failures out of active status and exposes them as optional history', () => {
+  const summary = summarizeStatus(
+    [
+      recording('old', 'FAILED', [['reels', 'failed']]),
+      recording('current', 'PROCESSING', [['highlights', 'running']]),
+    ],
+    READY,
+    { old: 4 },
+  );
+  expect(summary.tone).toBe('active');
+  expect(summary.segments.map((s) => s.kind)).toEqual(['running']);
+  expect(summary.history).toEqual([{ id: 'old', title: 'talk old', stage: 'reels' }]);
+});
+
+test('scopes detail status to the open recording', () => {
+  const summary = summarizeStatus(
+    [recording('old', 'FAILED', [['reels', 'failed']]), recording('current', 'COMPLETED')],
+    READY,
+    { old: 4 },
+    'current',
+  );
+  expect(summary.tone).toBe('idle');
+  expect(summary.segments).toEqual([]);
 });

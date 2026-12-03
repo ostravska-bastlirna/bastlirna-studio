@@ -231,7 +231,12 @@ def _advance_recording(conn: sqlite3.Connection, recording_id: str, now: datetim
 
 
 def complete(
-    conn: sqlite3.Connection, *, stage_id: str, worker_id: str, now: datetime | None = None
+    conn: sqlite3.Connection,
+    *,
+    stage_id: str,
+    worker_id: str,
+    now: datetime | None = None,
+    review_reason: str | None = None,
 ) -> None:
     moment = now or utcnow()
     with _immediate(conn):
@@ -242,8 +247,30 @@ def complete(
             "finished_at = ? WHERE id = ?",
             (iso(moment), stage_id),
         )
-        _event(conn, row["recording_id"], row["name"], "info", "succeeded", moment)
-        _advance_recording(conn, row["recording_id"], moment)
+        if review_reason is not None:
+            review = conn.execute(
+                "SELECT id, status FROM stages WHERE recording_id = ? AND name = 'review'",
+                (row["recording_id"],),
+            ).fetchone()
+            if review is None:
+                raise InvalidTransitionError("quality review requires a review stage")
+            if review["status"] == "succeeded":
+                _check_stage("succeeded", "invalidated")
+                _check_stage("invalidated", "pending")
+                conn.execute(
+                    "UPDATE stages SET status = 'pending', started_at = NULL, finished_at = NULL "
+                    "WHERE id = ?",
+                    (review["id"],),
+                )
+            elif review["status"] != "pending":
+                raise InvalidTransitionError("review stage cannot accept findings")
+            _event(conn, row["recording_id"], row["name"], "warning", review_reason, moment)
+            _set_recording_status(
+                conn, row["recording_id"], "AWAITING_REVIEW", review_reason[:1000], moment
+            )
+        else:
+            _event(conn, row["recording_id"], row["name"], "info", "succeeded", moment)
+            _advance_recording(conn, row["recording_id"], moment)
 
 
 def fail(

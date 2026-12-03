@@ -9,8 +9,8 @@ export type StatusKind = 'failed' | 'waiting' | 'running' | 'review';
 export type StatusSegment = { kind: StatusKind; items: StatusItem[] };
 
 /**
- * Background of the bar: `active` while anything runs, waits or awaits review, `error`
- * for a failure, `critical` once the same stage failed again (after a retry).
+ * Current work is azure, a review or blocked wait amber, and repeated current failures red.
+ * Failed recordings outside the open detail belong to the optional history.
  */
 export type StatusTone = 'idle' | 'active' | 'error' | 'critical';
 
@@ -22,6 +22,7 @@ export type StatusSummary = {
   tone: StatusTone;
   segments: StatusSegment[];
   worker: Pick<WorkerHealthView, 'state' | 'reasons'> | null;
+  history?: StatusItem[];
 };
 
 // Most urgent first: the bar is short, so the order decides what stays visible.
@@ -63,11 +64,25 @@ export const summarizeStatus = (
   worker: WorkerHealthView,
   /** Final failures of the failed stage, by recording ID. */
   failures: Readonly<Record<string, number>> = {},
+  recordingId?: string,
 ): StatusSummary => {
   const workerBlocks = worker.state !== 'ready';
   const groups = new Map<StatusKind, StatusItem[]>();
 
+  const history: StatusItem[] = [];
+
   for (const recording of recordings) {
+    if (recordingId && recording.id !== recordingId) {
+      continue;
+    }
+
+    if (!recordingId && recording.status === 'FAILED') {
+      history.push(
+        item(recording, recording.stages.find((s) => s.status === 'failed')?.name ?? null),
+      );
+      continue;
+    }
+
     const result = kindOf(recording);
 
     if (result) {
@@ -81,12 +96,15 @@ export const summarizeStatus = (
     ? 'critical'
     : failed.length > 0
       ? 'error'
-      : groups.size > 0
-        ? 'active'
-        : 'idle';
+      : groups.has('review') || (waiting > 0 && workerBlocks)
+        ? 'error'
+        : groups.size > 0
+          ? 'active'
+          : 'idle';
 
   return {
     tone,
+    ...(history.length > 0 ? { history } : {}),
     segments: ORDER.flatMap((kind) => {
       const items = groups.get(kind);
 

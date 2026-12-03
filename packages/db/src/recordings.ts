@@ -249,6 +249,55 @@ export const retryFailed = (
     })
     .immediate();
 
+/** An organizer accepts findings left as FAILED by an older quality-check worker.
+ * Only check_failed is overridable; completed media stays intact and later stages run.
+ */
+export const acceptQualityFindings = (
+  db: StudioDatabase,
+  id: string,
+  actor: string,
+): StoredRecording =>
+  db
+    .transaction(() => {
+      const row = requireRecording(db, id);
+      const check = db
+        .prepare(
+          `SELECT id, ordinal FROM stages WHERE recording_id = ? AND name = 'check'
+       AND status = 'failed' AND cancel_requested = 0
+       AND json_extract(error_json, '$.code') = 'check_failed'`,
+        )
+        .get(id) as { id: string; ordinal: number } | undefined;
+
+      if (
+        row.status !== 'FAILED' ||
+        !check ||
+        db
+          .prepare(
+            `SELECT 1 FROM stages WHERE recording_id = ? AND (
+         cancel_requested = 1 OR
+         (ordinal < ? AND status <> 'succeeded') OR
+         (ordinal > ? AND status <> 'pending'))`,
+          )
+          .get(id, check.ordinal, check.ordinal)
+      ) {
+        throw new InvalidTransitionError(row.status, 'QUEUED');
+      }
+
+      db.prepare(
+        `UPDATE stages SET status = 'succeeded', error_json = NULL, progress_json = NULL,
+       lease_owner = NULL, lease_expires_at = NULL, finished_at = ? WHERE id = ?`,
+      ).run(isoNow(), check.id);
+      appendEvent(db, {
+        recordingId: id,
+        stageName: 'check',
+        level: 'warning',
+        message: `quality findings (check_failed) accepted by ${actor.slice(0, 200)}`,
+      });
+      transition(db, row, 'QUEUED', 'quality findings accepted by organizer');
+      return getRecording(db, id);
+    })
+    .immediate();
+
 // Explicit downstream invalidation when an input changes (for example an edited
 // transcript): the given stage and every later finished stage run again.
 export const invalidateFrom = (

@@ -8,7 +8,8 @@
     "title": "zpracování nahrávek",
     "empty": "Zatím tu nic není. Až nahraješ první přednášku, uvidíš tady její zpracování.",
     "open": "Otevřít",
-    "new": "Nová nahrávka"
+    "new": "Nová nahrávka",
+    "recordings": "nahrávky"
   },
   "status": {
     "DRAFT": "rozpracováno",
@@ -59,6 +60,12 @@
     "invalidated": "[znovu]",
     "waiting": "[ček]"
   },
+  "video": {
+    "fullscreen": "Celá obrazovka",
+    "fullscreenLabel": "Celá obrazovka: {title}",
+    "fullscreenFailed": "Celou obrazovku se nepodařilo otevřít.",
+    "open": "Otevřít video v nové kartě"
+  },
   "processing": {
     "pipeline": "průběh",
     "current": "právě běží",
@@ -72,11 +79,14 @@
       "bytes": "{completed} / {total} B"
     },
     "log": "log.txt",
+    "issueHistory": "historie upozornění a chyb",
+    "qualityReview": "[ček] Kontrola kvality našla nálezy. Prohlédni si reel a check.json ve výstupech. Schválením nálezy přijmeš a zpracování bude pokračovat.",
     "logEmpty": "Zatím bez záznamů.",
     "live": "[ok] spojení živé",
     "connecting": "připojuji…",
     "reconnecting": "spojení přerušeno, připojuji znovu…",
     "waitingForYou": "Zpracování čeká na tvou kontrolu.",
+    "failedQualityHint": "Finální kontrola kvality našla nález. Pokud výsledek přijímáš, zvol Přijmout nález a dokončit. Jinak můžeš kontrolu zopakovat nebo upravit reels.",
     "failedHint": "Krok {stage} selhal ({code}). Zkus ho spustit znovu, nebo se podívej do logu.",
     "back": "Zpět na přehled",
     "steps": "{done} z {total} kroků",
@@ -289,6 +299,7 @@
     "loading": "[..] načítám stav…",
     "unavailable": "[?] stav teď nejde načíst",
     "idle": "[ok] nic neběží ani nečeká",
+    "history": "historie problémů",
     "more": "Další stavy v přehledu nahrávek",
     "tags": {
       "failed": "[chyba]",
@@ -325,13 +336,15 @@
     "links": {
       "dashboard": "přehled",
       "new": "nová nahrávka",
-      "howItWorks": "jak to funguje"
+      "howItWorks": "jak to funguje",
+      "gallery": "galerie"
     },
     "current": "[*]",
     "commands": {
       "dashboard": "./studio --stav",
       "new": "./studio --nova",
-      "howItWorks": "man studio"
+      "howItWorks": "man studio",
+      "gallery": "./studio --galerie"
     }
   },
   "howItWorks": {
@@ -482,8 +495,10 @@
     "error": "Nahrávku se nepodařilo smazat. Zkus to znovu."
   },
   "actions": {
+    "acceptQuality": "Přijmout nález a dokončit",
+    "acceptQualityHint": "Tímto přijmeš nález finální kontroly kvality. Zpracování naváže na titulky a uložení; hotová videa se znovu nerenderují.",
     "approve": "Schválit a pokračovat",
-    "approveHint": "Po schválení se vyrenderuje finální video a reels.",
+    "approveHint": "Po schválení pokračují zbývající kroky zpracování.",
     "retry": "Spustit znovu",
     "retryHint": "Znovu poběží jen kroky, které selhaly.",
     "rerunFrom": "Spustit znovu od kroku…",
@@ -552,6 +567,55 @@
       "highlights": "pasáže",
       "edit_decisions": "plán střihu",
       "thumbnail": "náhledový obrázek"
+    },
+    "files": "Soubory ke stažení ({count})"
+  },
+  "overview": {
+    "title": "úložiště a provoz",
+    "refresh": "Obnovit",
+    "automatic": "obnova každých 30 s",
+    "disk": "disk aplikace",
+    "available": "volného místa",
+    "used": "obsazeno",
+    "capacity": "kapacita",
+    "reserved": "rezerva systému",
+    "occupied": "zaplnění včetně rezervy",
+    "diskUsage": "Obsazeno {used} z {total}, nedostupná kapacita {percent} %",
+    "diskUnavailable": "[?] Kapacitu disku teď nelze zjistit.",
+    "diskHint": "Kapacita celého disku aplikace zahrnuje i další data na stejném disku. Nejde o kvótu úložiště médií.",
+    "active": "zpracovává se",
+    "queued": "ve frontě",
+    "review": "čeká na kontrolu",
+    "completed": "hotovo",
+    "failed": "selhalo",
+    "total": "nahrávek celkem",
+    "stored": "média Studia",
+    "originals": "originály",
+    "outputs": "výstupy",
+    "previews": "náhledy",
+    "gallery": "Otevřít galerii výstupů",
+    "storageHint": "Velikost {count} dostupných souborů evidovaných Studiem. Nezahrnuje dočasné pracovní soubory ani nedostupné starší verze.",
+    "worker": {
+      "ready": "[ok] worker přijímá práci",
+      "paused": "[ček] worker čeká s novou prací",
+      "silent": "[chyba] worker se nehlásí",
+      "unknown": "[?] worker se zatím nehlásil"
     }
+  },
+  "gallery": {
+    "title": "galerie výstupů",
+    "description": "Hotová videa, reels a další soubory z dokončených nahrávek. Video přehraješ přímo tady nebo na celé obrazovce.",
+    "searchLabel": "Hledat v galerii",
+    "searchPlaceholder": "Název přednášky, přednášející nebo akce",
+    "search": "Hledat",
+    "clear": "Zrušit hledání",
+    "count": "{count, plural, one {# dokončená nahrávka} few {# dokončené nahrávky} other {# dokončených nahrávek}}",
+    "noResults": "Téhle hledané frázi neodpovídá žádná dokončená nahrávka. Zkus jiné slovo nebo zruš hledání.",
+    "empty": "Zatím tu nejsou hotové výstupy. Jakmile nahrávka dokončí zpracování a uložení, objeví se tady.",
+    "detail": "Otevřít nahrávku",
+    "pagination": "Stránkování galerie",
+    "previous": "Předchozí",
+    "next": "Další",
+    "page": "{page} / {pages}"
   }
 }

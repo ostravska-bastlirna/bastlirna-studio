@@ -20,12 +20,13 @@ from studio_worker.pipeline.media import (
     probe,
     stream,
 )
+from studio_worker.pipeline.publish import publish
 from studio_worker.pipeline.reels import SAFE_TEXT_WIDTH
 from studio_worker.pipeline.render import _alignment
 from studio_worker.pipeline.services import StageServices
 from studio_worker.pipeline.timeline import FPS
 from studio_worker.pipeline.workdir import read_manifest, work_dir, write_manifest
-from studio_worker.runtime.stages import StageContext, StageError
+from studio_worker.runtime.stages import StageContext, StageReviewRequiredError
 
 FRAME = 1 / FPS
 
@@ -98,7 +99,7 @@ def _check_reel(
     return problems
 
 
-def check(ctx: StageContext, _services: StageServices) -> None:
+def check(ctx: StageContext, services: StageServices) -> None:
     work = work_dir(ctx.workspace)
     report: dict[str, Any] = {"version": 1, "reels": [], "render": None}
     if (work / "reels.json").exists():
@@ -114,6 +115,18 @@ def check(ctx: StageContext, _services: StageServices) -> None:
     if (work / "render.json").exists():
         report["render"] = json.loads((work / "render.json").read_text(encoding="utf-8"))["check"]
     write_manifest(ctx.workspace, "check.json", report)
-    failed = [r["id"] for r in report["reels"] if r["problems"]]
-    if failed:
-        raise StageError("check_failed", f"reels need review: {', '.join(failed)}", retryable=False)
+    findings = [f"{r['id']}: {', '.join(r['problems'])}" for r in report["reels"] if r["problems"]]
+    if findings:
+        # Review must expose the actual checked output, not only its earlier preview.
+        publish(
+            ctx,
+            services,
+            work / "check.json",
+            kind="metadata",
+            area="outputs",
+            segments=("metadata", "check.json"),
+        )
+        for reel in read_manifest(ctx.workspace, "reels.json")["reels"]:
+            path = _resolve(ctx, reel["path"])
+            publish(ctx, services, path, kind="reel", area="outputs", segments=("reels", path.name))
+        raise StageReviewRequiredError("Kontrola kvality čeká na tebe: " + "; ".join(findings))

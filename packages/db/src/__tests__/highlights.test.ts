@@ -78,6 +78,17 @@ describe('reel candidates in review', () => {
     );
   });
 
+  it('keeps rendered selections fixed during quality review', () => {
+    const id = awaitingReview();
+    addCandidate(id, 'H01', 0, true);
+    ctx.db
+      .prepare("UPDATE stages SET status = 'succeeded' WHERE recording_id = ? AND name = 'check'")
+      .run(id);
+    expect(() => setHighlightSelected(ctx.db, id, 'H01', false, 'x')).toThrow(
+      InvalidTransitionError,
+    );
+  });
+
   it('keeps the selection fixed outside review', () => {
     const id = awaitingReview();
 

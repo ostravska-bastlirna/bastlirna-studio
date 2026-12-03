@@ -31,6 +31,10 @@ class StageError(Exception):
         self.retryable = retryable
 
 
+class StageReviewRequiredError(Exception):
+    """The check finished with findings that require an organizer decision."""
+
+
 class StageCancelledError(Exception):
     """Raised inside a stage when the organizer cancelled the recording."""
 

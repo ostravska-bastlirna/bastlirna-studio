@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import type { HighlightView } from '@studio/db';
 
 import { reviseReelsAction, selectHighlightAction } from '@/app/recordings/[id]/actions';
+import { VideoPlayer } from './video-player';
 import { ReelCaptionEditor } from './reel-caption-editor';
 import { ReelRevisionSettings } from './reel-revision-settings';
 import { Button } from '@/components/ui/button';
@@ -109,12 +110,10 @@ export const ReelPicker = ({
             className={`flex flex-col gap-3 border p-3 has-[form]:sm:col-span-2 has-[form]:xl:col-span-3 ${item.selected ? 'border-azure' : 'border-line'}`}
           >
             {item.previewArtifactId ? (
-              <video
-                controls
-                preload="metadata"
+              <VideoPlayer
+                portrait
                 src={`/api/recordings/${recordingId}/artifacts/${item.previewArtifactId}`}
-                aria-label={t('reels.previewLabel', { title: item.title })}
-                className="aspect-[9/16] w-full max-w-[16rem] self-center bg-surface"
+                label={t('reels.previewLabel', { title: item.title })}
               />
             ) : (
               <p className="text-xs text-muted">{t('reels.noPreview')}</p>
