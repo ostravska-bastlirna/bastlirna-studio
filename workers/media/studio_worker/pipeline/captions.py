@@ -1,9 +1,11 @@
-"""Burned-in reel subtitles rendered as transparent PNGs with Pillow.
+"""Kinetic reel subtitles: short one-line phrases revealed word by word.
 
-No libass needed: FFmpeg only overlays the images, so output is identical on every
-platform. Styling follows docs/brand.md (IBM Plex Mono, #F0F1ED on #05080C, keywords
-in azure #2FD6FF, square corners, no shadows). The exact video styling is derived and
-awaits approval on a sample (PLAN.md Q11).
+Words are grouped into phrases of at most four words that break at punctuation, pauses
+and the safe width. `reel_graphics` draws them with Pillow: spoken words appear in
+steps, the current word sits in an azure block (terminal selection), keywords stay
+azure. No libass needed, so output is identical on every platform. Styling follows
+docs/brand.md (IBM Plex Mono, #F0F1ED on #05080C, square corners, no shadows); the
+video styling is **Derived** and awaits approval on a sample (PLAN.md Q11).
 """
 
 from __future__ import annotations
@@ -15,20 +17,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import ImageFont
 
 from studio_worker.runtime.stages import StageError
 
 TEXT = (0xF0, 0xF1, 0xED, 255)
 KEYWORD = (0x2F, 0xD6, 0xFF, 255)
 BOX = (0x05, 0x08, 0x0C, 235)
-FONT_SIZE = 64
+FONT_SIZE = 80
 PADDING = 24
-LINE_GAP = 14
-MAX_LINES = 2
-MAX_CAPTION_SECONDS = 3.5
+MAX_WORDS = 4  # word groups per phrase (a clitic travels with its word)
+MAX_CAPTION_SECONDS = 2.4
 GAP_BREAK = 0.6
-# Czech one-letter prepositions and conjunctions must not end a line.
+_SENTENCE_END = re.compile(r"[.!?…]$")
+_PHRASE_END = re.compile("[,;:\u2013\u2014]$")  # also en and em dash
+# Czech one-letter prepositions and conjunctions must not end a phrase.
 _CLITICS = {"a", "i", "k", "o", "s", "u", "v", "z", "A", "I", "K", "O", "S", "U", "V", "Z"}
 _NUMBER = re.compile(r"^\d[\d.,:%]*$")
 _FONT_DIRS = (Path("/usr/share/fonts"), Path("/usr/local/share/fonts"))
@@ -67,10 +70,20 @@ class Caption:
     start: float  # seconds from the start of the reel
     end: float
     lines: tuple[tuple[tuple[str, bool], ...], ...]  # line → (token, is keyword)
+    # When each token (in reading order) is spoken, seconds from the start of the reel.
+    times: tuple[float, ...] = ()
+
+    @property
+    def tokens(self) -> list[tuple[str, bool]]:
+        return [token for line in self.lines for token in line]
+
+    @property
+    def text(self) -> str:
+        return " ".join(token for token, _ in self.tokens)
 
 
 def _tokens(words: Sequence[dict[str, Any]]) -> list[list[dict[str, Any]]]:
-    """Glue clitics and numbers to the following word so they never end a line."""
+    """Glue clitics and numbers to the following word so they never end a phrase."""
     groups: list[list[dict[str, Any]]] = []
     pending: list[dict[str, Any]] = []
     for word in words:
@@ -92,7 +105,7 @@ def build_captions(
     max_width: int,
     keywords: Sequence[str] = (),
 ) -> list[Caption]:
-    """Group words (main-audio times) into captions of at most two lines."""
+    """Group words (main-audio times) into one-line phrases of at most four words."""
     marked = {k.lower() for k in keywords}
 
     def is_key(text: str) -> bool:
@@ -100,44 +113,43 @@ def build_captions(
         return bare in marked or bool(_NUMBER.match(bare))
 
     captions: list[Caption] = []
-    lines: list[list[dict[str, Any]]] = [[]]
-    first_time: float | None = None
+    phrase: list[dict[str, Any]] = []
+    groups = 0
     last_end = 0.0
 
     def flush() -> None:
-        nonlocal lines, first_time
-        if first_time is not None and any(lines):
-            rendered = tuple(
-                tuple((w["text"], is_key(w["text"])) for w in line) for line in lines if line
-            )
+        nonlocal phrase, groups
+        if phrase:
             captions.append(
-                Caption(start=first_time - offset, end=last_end - offset, lines=rendered)
+                Caption(
+                    start=float(phrase[0]["start"]) - offset,
+                    end=last_end - offset,
+                    lines=(tuple((w["text"], is_key(w["text"])) for w in phrase),),
+                    times=tuple(float(w["start"]) - offset for w in phrase),
+                )
             )
-        lines, first_time = [[]], None
+        phrase, groups = [], 0
 
     for group in _tokens(words):
         group_start = float(group[0]["start"])
-        if first_time is not None and (
-            group_start - last_end > GAP_BREAK or group_start - first_time > MAX_CAPTION_SECONDS
+        if phrase and (
+            group_start - last_end > GAP_BREAK
+            or group_start - float(phrase[0]["start"]) > MAX_CAPTION_SECONDS
+            or groups >= MAX_WORDS
+            or font.getlength(" ".join(w["text"] for w in [*phrase, *group])) > max_width
         ):
             flush()
-        candidate = " ".join(w["text"] for w in [*lines[-1], *group])
-        if lines[-1] and font.getlength(candidate) > max_width:
-            if len(lines) == MAX_LINES:
-                flush()
-            else:
-                lines.append([])
-        lines[-1].extend(group)
-        first_time = group_start if first_time is None else first_time
+        phrase.extend(group)
+        groups += 1
         last_end = float(group[-1]["end"])
-        if re.search(r"[.!?…]$", group[-1]["text"]):
+        if _SENTENCE_END.search(group[-1]["text"]) or _PHRASE_END.search(group[-1]["text"]):
             flush()
     flush()
     # Captions stay until the next one starts (no flicker in short pauses).
     for index in range(len(captions) - 1):
-        nxt = captions[index + 1]
-        if nxt.start - captions[index].end < GAP_BREAK:
-            captions[index] = Caption(captions[index].start, nxt.start, captions[index].lines)
+        current, nxt = captions[index], captions[index + 1]
+        if nxt.start - current.end < GAP_BREAK:
+            captions[index] = Caption(current.start, nxt.start, current.lines, current.times)
     return captions
 
 
@@ -160,32 +172,8 @@ def build_edited_captions(
             }
             for i, text in enumerate(tokens)
         ]
-        # Wrap within this cue only. Adjacent edited cues must never be merged.
+        # Split within this cue only. Adjacent edited cues must never be merged.
         captions.extend(
             build_captions(words, offset=0, font=font, max_width=max_width, keywords=keywords)
         )
     return captions
-
-
-def render_caption(caption: Caption, font: Font, path: Path) -> tuple[int, int]:
-    """Write one caption PNG; returns (width, height) of the text block."""
-    widths = [int(font.getlength(" ".join(t for t, _ in line))) for line in caption.lines]
-    ascent, descent = (
-        font.getmetrics() if isinstance(font, ImageFont.FreeTypeFont) else (FONT_SIZE, 0)
-    )
-    line_height = ascent + descent
-    width = max(widths) + 2 * PADDING
-    height = len(caption.lines) * line_height + (len(caption.lines) - 1) * LINE_GAP + 2 * PADDING
-    image = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, width - 1, height - 1), fill=BOX)
-    y = PADDING
-    space = font.getlength(" ")
-    for line, line_width in zip(caption.lines, widths, strict=True):
-        x = (width - line_width) / 2
-        for token, keyword in line:
-            draw.text((x, y), token, font=font, fill=KEYWORD if keyword else TEXT)
-            x += font.getlength(token) + space
-        y += line_height + LINE_GAP
-    image.save(path)
-    return width, height
