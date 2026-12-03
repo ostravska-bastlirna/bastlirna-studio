@@ -111,6 +111,27 @@ describe('StatusBarView', () => {
     expect(bar('critical')).toContain('[chyba]');
   });
 
+  it('keeps past failures in a collapsed history without colouring the active bar', () => {
+    const html = renderToStaticMarkup(
+      <StatusBarView
+        state={{
+          status: 'ready',
+          summary: {
+            tone: 'active',
+            segments: [{ kind: 'running', items: [item('current')] }],
+            worker: null,
+            history: [item('old', 'highlights')],
+          },
+        }}
+      />,
+    );
+    expect(html).toContain('data-tone="active"');
+    expect(html).toContain('<details');
+    expect(html).not.toContain('<details open');
+    expect(html).toContain('href="/recordings/old"');
+    expect(html).toContain('historie problémů');
+  });
+
   it('shows a loading line before the first answer', () => {
     expect(renderToStaticMarkup(<StatusBarView state={{ status: 'loading' }} />)).toContain(
       '[..] načítám stav…',
@@ -123,11 +144,11 @@ describe('TabBar', () => {
     mockPathname = '/recordings/new';
     const html = renderToStaticMarkup(<TabBar />);
 
-    for (const label of ['přehled', 'nová nahrávka', 'jak to funguje']) {
+    for (const label of ['přehled', 'galerie', 'nová nahrávka', 'jak to funguje']) {
       expect(html).toContain(label);
     }
 
-    expect(html.match(/<svg/g)).toHaveLength(3);
+    expect(html.match(/<svg/g)).toHaveLength(4);
     expect(html).toMatch(/<a aria-current="page"[^>]*href="\/recordings\/new"/);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
   });

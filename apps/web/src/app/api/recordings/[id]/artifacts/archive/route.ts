@@ -50,7 +50,12 @@ export const GET = async (request: Request, { params }: RouteContext) => {
   }
 
   const recordingId = parseRecordingId((await params).id);
-  const outputs = recordingId ? listOutputs(readDatabase(), recordingId) : [];
+  const finalOnly = new URL(request.url).searchParams.get('final') === '1';
+  const outputs = recordingId
+    ? listOutputs(readDatabase(), recordingId).filter(
+        (item) => !finalOnly || item.kind !== 'preview',
+      )
+    : [];
 
   if (!recordingId || outputs.length === 0) {
     return new Response(null, { status: 404 });

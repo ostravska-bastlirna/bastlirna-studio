@@ -8,3 +8,5 @@ export * from './artifacts';
 export * from './workers';
 export * from './highlights';
 export * from './metrics';
+export * from './overview';
+export * from './gallery';

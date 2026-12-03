@@ -1,16 +1,19 @@
 import { getTranslations } from 'next-intl/server';
 import Link from 'next/link';
 
+import { StudioOverviewPanel } from '@/components/recordings/studio-overview';
+import { loadOverview } from '@/lib/data/overview';
 import { DeleteRecording } from '@/components/recordings/delete-recording';
 import { TypedPrompt } from '@/components/ui/typed-prompt';
 import { requireViewer } from '@/lib/auth/viewer';
 import { listRecordings } from '@/lib/data/recordings';
 
-// Minimal list until the dashboard (TASK-015) is designed on the approved style.
+export const dynamic = 'force-dynamic';
 const DashboardPage = async () => {
   await requireViewer();
   const t = await getTranslations();
   const recordings = listRecordings();
+  const overview = await loadOverview();
 
   return (
     <main
@@ -29,6 +32,8 @@ const DashboardPage = async () => {
           {t('dashboard.new')}
         </Link>
       </div>
+      <StudioOverviewPanel overview={overview} />
+      <h2 className="text-lg lowercase">{t('dashboard.recordings')}</h2>
       {recordings.length === 0 ? (
         <p className="text-sm text-muted">{t('dashboard.empty')}</p>
       ) : (

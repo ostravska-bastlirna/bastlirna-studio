@@ -84,3 +84,19 @@ describe('GET /api/recordings/[id]/artifacts/archive', () => {
     expect(entryNames(bytes)).toEqual(['outputs/metadata/chapters.json', 'previews/reels/r1.json']);
   });
 });
+
+test('gallery archives exclude working previews', async () => {
+  mockOutputs.length = 0;
+  mockOutputs.push(
+    output('a', 'metadata', 'outputs/metadata/chapters.json', '{}'),
+    output('b', 'preview', 'previews/reels/r1.json', '{}'),
+  );
+  fetchObject.mockImplementation(async () => new Response('{}'));
+  const response = await GET(
+    new Request(`http://studio.test/api/recordings/${RECORDING}/artifacts/archive?final=1`),
+    { params: Promise.resolve({ id: RECORDING }) },
+  );
+  expect(entryNames(new Uint8Array(await response.arrayBuffer()))).toEqual([
+    'outputs/metadata/chapters.json',
+  ]);
+});
