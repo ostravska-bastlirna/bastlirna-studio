@@ -8,6 +8,7 @@ or an OpenAI-compatible server means adding another class with the same method.
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.error
 import urllib.request
@@ -42,6 +43,45 @@ class LLMProvider(Protocol):
 
 
 BASE_SEED = 7
+
+_THINK_BLOCK = re.compile(r"^\s*<think>.*?</think>", re.DOTALL)
+_FENCE = re.compile(r"```(?:json|JSON)?[ \t]*\n?(.*?)```", re.DOTALL)
+_DECODER = json.JSONDecoder()
+
+
+def extract_json(content: str) -> tuple[Any, str]:
+    """Parse the answer and report its shape as a fixed code.
+
+    `format` should make the content bare JSON, but some model/server combinations
+    (Qwen3.5 with `think=false` on Ollama) ignore it and answer in a Markdown code fence
+    or with prose around the object. Shapes: `json`, `think_tag` (a leading empty or
+    filled <think> block that is dropped, never parsed), `fenced`, `embedded`, `none`.
+    The parsed value is still validated against the schema by the caller.
+    """
+    shape = "json"
+    text = content.strip()
+    stripped = _THINK_BLOCK.sub("", text, count=1).strip()
+    if stripped != text:
+        shape, text = "think_tag", stripped
+    try:
+        return json.loads(text), shape
+    except json.JSONDecodeError:
+        pass
+    for match in _FENCE.finditer(text):
+        try:
+            return json.loads(match.group(1)), "fenced"
+        except json.JSONDecodeError:
+            continue
+    for index, char in enumerate(text):
+        if char != "{":
+            continue
+        try:
+            value, _end = _DECODER.raw_decode(text, index)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, dict):
+            return value, "embedded"
+    return None, "none"
 
 
 class OllamaProvider:
@@ -114,9 +154,9 @@ class OllamaProvider:
         elif not content.strip():
             problem = "empty content"
         else:
-            try:
-                data = json.loads(content)
-            except json.JSONDecodeError:
+            data, shape = extract_json(content)
+            diagnostics["content_shape"] = shape
+            if data is None:
                 problem = "not JSON"
         return Generation(
             data=data,
