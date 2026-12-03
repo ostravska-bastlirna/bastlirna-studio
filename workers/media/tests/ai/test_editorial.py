@@ -138,10 +138,10 @@ def test_montage_keeps_equal_duration_alternatives_with_different_overlap_constr
         **CHUNK_1,
         "talk_starts_at": None,
         "candidates": [
-            _candidate("S0003", "S0005"),  # A: 10–25, ranked first
-            _candidate("S0001", "S0003"),  # B: 0–15, same duration, compatible with C
-            _candidate("S0005", "S0006"),  # C: 20–30, overlaps only half of A
-            _candidate("S0007", "S0008"),  # D: 30–40
+            _candidate("S0003", "S0005"),  # A: 10-25, ranked first
+            _candidate("S0001", "S0003"),  # B: 0-15, same duration, compatible with C
+            _candidate("S0005", "S0006"),  # C: 20-30, overlaps only half of A
+            _candidate("S0007", "S0008"),  # D: 30-40
         ],
     }
     provider = ScriptedProvider([chunk, {**FINAL, "ranking": ["C01", "C02", "C03", "C04"]}])
