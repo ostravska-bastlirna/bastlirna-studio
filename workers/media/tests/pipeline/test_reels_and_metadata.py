@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from PIL import ImageFont
+from PIL import Image, ImageFont
 
 from studio_worker.contracts.state_machine import STAGE_NAMES
 from studio_worker.jobs.highlights import (
@@ -248,8 +248,9 @@ def test_montage_validates_total_duration_and_rejects_overlaps() -> None:
         validate_highlights(data, TRANSCRIPT, min_seconds=1, max_seconds=60)
 
 
+@pytest.mark.parametrize("quality", [PREVIEW, FULL], ids=["preview", "reel"])
 def test_montage_renders_only_its_ranges(
-    media: MediaFixtures, tmp_path: Path, fallback_font: None
+    media: MediaFixtures, tmp_path: Path, fallback_font: None, quality: Quality
 ) -> None:
     ctx = StageContext(
         Claim("s", "r", "previews", 1, "x"),
@@ -274,13 +275,19 @@ def test_montage_renders_only_its_ranges(
         {"segments": []},
         clean,
         TALK,
-        FULL,
+        quality,
     )
     info = probe(ctx, tmp_path / result["path"], tmp_path / "montage-probe.json")
     assert result["duration"] == pytest.approx(2 + OUTRO_SECONDS)
     assert float(info["format"]["duration"]) == pytest.approx(2 + OUTRO_SECONDS, abs=0.07)
     assert [s["offset"] for s in result["segments"]] == [0, 1]
-    assert _check_reel(ctx, result, None) == []
+    # The first frame after the cut must expose the source picture,
+    # rather than cover the lower image with a branded scan-line transition.
+    track_folder = tmp_path / "work" / f"{quality.folder}-parts" / "H01-02"
+    with Image.open(track_folder / "track-0000.png") as overlay:
+        assert overlay.getchannel("A").getpixel((100, 1850)) == 0
+    if quality is FULL:
+        assert _check_reel(ctx, result, None) == []
 
 
 def test_highlights_stage_fails_without_any_candidate(tmp_path: Path) -> None:
@@ -483,7 +490,7 @@ def test_graphics_track_steps_through_states(tmp_path: Path, fallback_font: None
         for i, t in enumerate(["Ahoj", "světe", "bastlíři."])
     ]
     captions = build_captions(words, offset=0.0, font=font, max_width=900)
-    part = Part(layout="camera", speech=4.0, intro=True, wipe=True, outro=OUTRO_SECONDS)
+    part = Part(layout="camera", speech=4.0, intro=True, outro=OUTRO_SECONDS)
 
     track = render_track(tmp_path, title="Meteostanice", talk=TALK, captions=captions, part=part)
 
@@ -491,7 +498,7 @@ def test_graphics_track_steps_through_states(tmp_path: Path, fallback_font: None
     durations = [float(line.split()[1]) for line in lines if line.startswith("duration")]
     assert sum(durations) == pytest.approx(part.duration, abs=1e-4)
     assert all(d > 0 for d in durations)
-    # Typing, cursor, card, wipe, three words and the end card each add states.
+    # Typing, cursor, card, three words and the end card each add states.
     assert track.images > 20
     assert len(list(tmp_path.glob("track-*.png"))) == track.images
     assert 0 < track.max_caption_width <= 1080

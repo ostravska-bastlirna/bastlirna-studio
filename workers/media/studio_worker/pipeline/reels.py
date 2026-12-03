@@ -3,8 +3,8 @@
 Layout (derived from docs/brand.md, awaiting approval Q11): camera on top, the screen
 below when it is available and synchronized, otherwise the stabilized camera fills the
 frame. On top sits one graphics track from `reel_graphics`: a title strip with a
-progress trace, word-by-word subtitles, a short speaker card, a scan-line wipe between
-montage parts and a logo card at the end. Camera frames are aligned exactly like the
+progress trace, word-by-word subtitles, a short speaker card and a logo card at the end.
+Montage parts join with direct cuts. Camera frames are aligned exactly like the
 final render. `previews` renders every validated candidate at half size for review;
 `reels` renders only the selected ones at full quality.
 """
@@ -140,7 +140,6 @@ def _render_reel(
     offset: float = 0.0,
     total: float | None = None,
     intro: bool = True,
-    wipe: bool = False,
     outro: bool = True,
 ) -> dict[str, Any]:
     """One continuous clip. Montage parts pass where they sit in the whole reel."""
@@ -193,7 +192,6 @@ def _render_reel(
         layout=layout,
         speech=duration,
         intro=intro,
-        wipe=wipe,
         outro=OUTRO_SECONDS if outro else 0.0,
     )
     track = render_track(
@@ -291,7 +289,7 @@ def _render_montage(
         }
         part = _render_reel(
             ctx, item, sources, transcript, clean, talk, part_quality, cues,
-            offset=offset, total=total, intro=number == 1, wipe=number > 1,
+            offset=offset, total=total, intro=number == 1,
             outro=number == len(spans),
         )  # fmt: skip
         parts.append({**part, "offset": offset})

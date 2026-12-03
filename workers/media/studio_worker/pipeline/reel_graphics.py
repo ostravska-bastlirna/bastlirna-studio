@@ -3,8 +3,8 @@
 Everything moves in whole frames (step animation, docs/brand.md motion rules): the
 title strip types `> title` with a block cursor, subtitles reveal word by word with the
 current word in an azure block, the speaker card appears in two steps and leaves after
-three seconds, a montage part opens with a scan-line wipe and the last part ends with
-the logo card. Consecutive frames that look the same share one PNG, so a minute of reel
+three seconds and the last part ends with the logo card. Montage parts join with
+direct cuts. Consecutive frames that look the same share one PNG, so a minute of reel
 needs a few hundred images. FFmpeg reads them through the concat demuxer as one RGBA
 stream and overlays it once. The progress trace is not part of the track: it moves every
 frame and FFmpeg draws it (see `progress_filter`).
@@ -49,7 +49,6 @@ CARD = {"camera": (MARGIN, 1440, 720, 120), "screen_camera": (MARGIN, 1640, 720,
 CARD_STEPS = (0.6, 0.8)
 CARD_UNTIL = 3.6
 
-WIPE_FRAMES = 6
 OUTRO_SECONDS = 1.5
 OUTRO_STEPS = (0.2, 0.5)
 
@@ -61,7 +60,6 @@ class Part:
     layout: str  # camera | screen_camera
     speech: float  # seconds of picture with sound
     intro: bool = True  # types the title and shows the speaker card
-    wipe: bool = False  # opens with the scan-line wipe (later montage parts)
     outro: float = 0.0  # seconds of end card after the speech
 
     @property
@@ -140,8 +138,7 @@ class _Painter:
         card = 0
         if part.intro and self.talk.speaker and t < CARD_UNTIL:
             card = sum(t >= s for s in CARD_STEPS)
-        wipe = frame if part.wipe and frame < WIPE_FRAMES else None
-        return (typed, cursor, card, wipe, self._caption_state(t))
+        return (typed, cursor, card, self._caption_state(t))
 
     def _caption_state(self, t: float) -> tuple[int, int] | None:
         for index, caption in enumerate(self.captions):
@@ -156,7 +153,6 @@ class _Painter:
         frames.update(range(0, int(CURSOR_UNTIL * FPS) + 1, BLINK_FRAMES))
         frames.add(int(CURSOR_UNTIL * FPS))
         frames.update(round(s * FPS) for s in (*CARD_STEPS, CARD_UNTIL))
-        frames.update(range(WIPE_FRAMES + 1))
         for caption in self.captions:
             frames.update(round(time * FPS) for time in caption.times)
             frames.update((round(caption.start * FPS), round(caption.end * FPS)))
@@ -177,15 +173,11 @@ class _Painter:
         if state[0] == "outro":
             self._outro(image, draw, int(state[1]), bool(state[2]))
             return image
-        typed, cursor, card, wipe, caption = state
+        typed, cursor, card, caption = state
         if caption is not None:
             self._caption(draw, self.captions[caption[0]], caption[1])
         if card:
             self._card(draw, card)
-        if wipe is not None:
-            line = round((wipe + 1) * HEIGHT / (WIPE_FRAMES + 1))
-            draw.rectangle((0, line, WIDTH, HEIGHT), fill=(*GROUND, 255))
-            draw.rectangle((0, line, WIDTH, line + 3), fill=(*AZURE, 255))
         self._strip(draw, typed, cursor)
         return image
 
