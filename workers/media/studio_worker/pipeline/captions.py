@@ -29,6 +29,7 @@ PADDING = 24
 MAX_WORDS = 4  # word groups per phrase (a clitic travels with its word)
 MAX_CAPTION_SECONDS = 2.4
 GAP_BREAK = 0.6
+MIN_TOKEN = 0.15  # every revealed word stays visible at least this long
 _SENTENCE_END = re.compile(r"[.!?…]$")
 _PHRASE_END = re.compile("[,;:\u2013\u2014]$")  # also en and em dash
 # Czech one-letter prepositions and conjunctions must not end a phrase.
@@ -150,7 +151,31 @@ def build_captions(
         current, nxt = captions[index], captions[index + 1]
         if nxt.start - current.end < GAP_BREAK:
             captions[index] = Caption(current.start, nxt.start, current.lines, current.times)
+    for index, caption in enumerate(captions):
+        limit = captions[index + 1].start if index + 1 < len(captions) else None
+        captions[index] = _reveal_every_token(caption, limit)
     return captions
+
+
+def _reveal_every_token(caption: Caption, limit: float | None) -> Caption:
+    """Make sure the last words are revealed before the caption disappears.
+
+    Whisper can place a word at the very end of its phrase (or give it no length), so
+    its reveal time would equal the caption end and it would never be drawn.
+    """
+    if not caption.times:
+        return caption
+    end = caption.end
+    if caption.times[-1] > end - MIN_TOKEN:
+        wanted = caption.times[-1] + MIN_TOKEN
+        end = max(end, wanted if limit is None else min(wanted, limit))
+    times = list(caption.times)
+    for k in range(1, len(times)):
+        times[k] = max(times[k], times[k - 1])
+    count = len(times)
+    for k in range(count):
+        times[k] = max(caption.start, min(times[k], end - MIN_TOKEN * (count - k)))
+    return Caption(caption.start, end, caption.lines, tuple(times))
 
 
 def build_edited_captions(
