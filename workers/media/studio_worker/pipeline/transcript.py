@@ -16,6 +16,7 @@ from studio_worker.pipeline.inputs import _resolve, recording_profile
 from studio_worker.pipeline.media import ffmpeg
 from studio_worker.pipeline.publish import publish
 from studio_worker.pipeline.services import StageServices, TranscribeRequest
+from studio_worker.pipeline.word_timing import repair_word_times
 from studio_worker.pipeline.workdir import read_manifest, work_dir, write_json
 from studio_worker.runtime.stages import StageContext, StageError
 
@@ -45,10 +46,13 @@ def faster_whisper_command(request: TranscribeRequest) -> Sequence[str]:
 def build_transcript(raw: dict[str, Any], language: str) -> dict[str, Any]:
     segments: list[dict[str, Any]] = []
     words: list[dict[str, Any]] = []
-    for segment in raw.get("segments", []):
+    raw_segments = list(raw.get("segments", []))
+    for position, segment in enumerate(raw_segments):
         start, end = float(segment["start"]), float(segment["end"])
         if end <= start:
             continue
+        following = raw_segments[position + 1 : position + 2]
+        limit = max(end, float(following[0]["start"])) if following else end
         segment_words = []
         for word in segment.get("words", []):
             w_start = max(float(word["start"]), 0.0)
@@ -61,6 +65,7 @@ def build_transcript(raw: dict[str, Any], language: str) -> dict[str, Any]:
             }
             if item["text"]:
                 segment_words.append(item)
+        segment_words = repair_word_times(segment_words, limit)
         segments.append(
             {
                 "id": len(segments),

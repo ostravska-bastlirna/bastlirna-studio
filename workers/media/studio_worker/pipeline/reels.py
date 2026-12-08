@@ -42,6 +42,7 @@ from studio_worker.pipeline.render import Alignment, _alignment, _window
 from studio_worker.pipeline.services import StageServices
 from studio_worker.pipeline.speech_cleanup import clean_highlight
 from studio_worker.pipeline.timeline import FPS, Segment
+from studio_worker.pipeline.word_timing import transcript_words
 from studio_worker.pipeline.workdir import read_manifest, work_dir, write_manifest
 from studio_worker.runtime.stages import StageContext, StageError
 
@@ -70,8 +71,7 @@ PREVIEW = Quality("preview", 0.5, "30", "previews")
 def _words(transcript: dict[str, Any], start: float, end: float) -> list[dict[str, Any]]:
     return [
         word
-        for segment in transcript["segments"]
-        for word in segment["words"]
+        for word in transcript_words(transcript)
         if word["start"] >= start - 0.01 and word["end"] <= end + 0.01
     ]
 

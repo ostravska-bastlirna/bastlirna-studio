@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from studio_worker.pipeline.timeline import FPS
+from studio_worker.pipeline.word_timing import transcript_words
 from studio_worker.runtime.stages import StageError
 
 PAUSE_MIN = 0.65
@@ -108,7 +109,7 @@ def clean_highlight(
     transcript: dict[str, Any],
     protected: Sequence[tuple[float, float]] = (),
 ) -> dict[str, Any]:
-    words = [w for segment in transcript["segments"] for w in segment["words"]]
+    words = transcript_words(transcript)
     spans = highlight.get("segments") or [highlight]
     candidates = [
         cut for part in spans for cut in cleanup_cuts(words, part["start"], part["end"], protected)

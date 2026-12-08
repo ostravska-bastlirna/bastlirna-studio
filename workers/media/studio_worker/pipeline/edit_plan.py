@@ -16,6 +16,7 @@ from studio_worker.pipeline.publish import publish
 from studio_worker.pipeline.services import StageServices
 from studio_worker.pipeline.speech_cleanup import PAUSE_KEEP, PAUSE_MIN, cleanup_cuts
 from studio_worker.pipeline.timeline import validate_decisions
+from studio_worker.pipeline.word_timing import transcript_words
 from studio_worker.pipeline.workdir import work_dir, write_json
 from studio_worker.runtime.stages import StageContext
 
@@ -49,7 +50,7 @@ def edit_plan(ctx: StageContext, services: StageServices) -> None:
     ai_path = work / "edit_decisions.ai.json"
     ai = json.loads(ai_path.read_text(encoding="utf-8"))["decisions"] if ai_path.exists() else []
     transcript = json.loads((work / "transcript.json").read_text(encoding="utf-8"))
-    words = [w for segment in transcript["segments"] for w in segment["words"]]
+    words = transcript_words(transcript)
     _, recording = recording_profile(ctx)
     status = "approved" if recording.get("mode") == "automatic" else "proposed"
     protected = [(d["start"], d["end"]) for d in ai if d["type"] != "keep"]
