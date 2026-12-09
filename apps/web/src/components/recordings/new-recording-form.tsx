@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useId, type ReactNode } from 'react';
+import { useActionState, useEffect, useId, useRef, type ReactNode } from 'react';
 
 import { useTranslations } from 'next-intl';
 
@@ -15,6 +15,15 @@ const LANGUAGES = ['cs', 'sk', 'en'] as const;
 
 const INPUT =
   'w-full border border-line bg-surface px-3 py-2 text-sm text-ink aria-invalid:border-amber';
+
+/** Today's date in the browser's time zone, in the `YYYY-MM-DD` form a date input expects. */
+const localToday = () => {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+
+  return `${now.getFullYear()}-${month}-${day}`;
+};
 
 type FieldProps = {
   name: string;
@@ -106,6 +115,16 @@ export const NewRecordingForm = () => {
   const outputs = (state?.values.outputs as string[] | undefined) ?? [...OUTPUTS];
   const profile = value('profile') ?? 'camera_mic';
   const mode = value('mode') ?? 'review';
+  const eventDateRef = useRef<HTMLInputElement>(null);
+
+  // The date depends on the browser clock, so it is filled in after hydration.
+  useEffect(() => {
+    const input = eventDateRef.current;
+
+    if (input && !input.value) {
+      input.value = localToday();
+    }
+  }, []);
 
   return (
     <form action={action} className="flex max-w-3xl flex-col gap-10" noValidate>
@@ -186,6 +205,7 @@ export const NewRecordingForm = () => {
           <Field name="eventDate" label={t('eventDate')} error={error('eventDate')}>
             {({ id, describedBy, invalid }) => (
               <input
+                ref={eventDateRef}
                 id={id}
                 name="eventDate"
                 type="date"
