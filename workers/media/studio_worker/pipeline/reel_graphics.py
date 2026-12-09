@@ -107,6 +107,15 @@ def _line_height(font: Font) -> int:
     return int(getattr(font, "size", 16))
 
 
+def _first_frame(time: float) -> int:
+    """The first frame shown at or after `time`, where a state that starts then is visible.
+
+    Rounding to the nearest frame can land one frame early. The state is evaluated only
+    at change frames, so a word revealed between two frames would never be drawn.
+    """
+    return math.ceil(time * FPS - 1e-6)
+
+
 class _Painter:
     def __init__(self, title: str, talk: Talk, captions: Sequence[Caption], part: Part) -> None:
         self.fonts = _Fonts.load()
@@ -152,13 +161,13 @@ class _Painter:
         frames = {0, *range(min(TYPE_FRAMES, 2 * FPS) + 1)}
         frames.update(range(0, int(CURSOR_UNTIL * FPS) + 1, BLINK_FRAMES))
         frames.add(int(CURSOR_UNTIL * FPS))
-        frames.update(round(s * FPS) for s in (*CARD_STEPS, CARD_UNTIL))
+        frames.update(_first_frame(s) for s in (*CARD_STEPS, CARD_UNTIL))
         for caption in self.captions:
-            frames.update(round(time * FPS) for time in caption.times)
-            frames.update((round(caption.start * FPS), round(caption.end * FPS)))
+            frames.update(_first_frame(time) for time in caption.times)
+            frames.update((_first_frame(caption.start), _first_frame(caption.end)))
         if self.part.outro:
-            start = round(self.part.speech * FPS)
-            frames.update(start + round(s * FPS) for s in (0, *OUTRO_STEPS))
+            start = _first_frame(self.part.speech)
+            frames.update(_first_frame(self.part.speech + s) for s in (0, *OUTRO_STEPS))
             frames.update(range(start, round(self.part.duration * FPS), BLINK_FRAMES))
         total = round(self.part.duration * FPS)
         return sorted(f for f in frames if 0 <= f < total)

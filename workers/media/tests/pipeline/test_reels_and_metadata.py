@@ -27,7 +27,7 @@ from studio_worker.pipeline.check import _check_reel
 from studio_worker.pipeline.editorial import highlights, validate_highlights
 from studio_worker.pipeline.media import probe
 from studio_worker.pipeline.metadata import build_cues, youtube_issues
-from studio_worker.pipeline.reel_graphics import OUTRO_SECONDS, Part, render_track
+from studio_worker.pipeline.reel_graphics import OUTRO_SECONDS, Part, _Painter, render_track
 from studio_worker.pipeline.reels import FULL, PREVIEW, Quality, _render_reel, reels
 from studio_worker.pipeline.registry import build_stages
 from studio_worker.pipeline.render import Alignment
@@ -481,6 +481,36 @@ def test_captions_break_at_commas() -> None:
     ]
     captions = build_captions(words, offset=0.0, font=font, max_width=2000)
     assert [c.text for c in captions] == ["Ahoj,", "dnes stavíme stanici."]
+
+
+def test_every_caption_word_appears_when_its_time_falls_between_frames(
+    fallback_font: None,
+) -> None:
+    # Times from a real recording (part starting at 0.5 s). "Full", "fps," and
+    # "megabit." start just after a frame boundary; rounding to the nearest frame put
+    # their reveal one frame early, so they were never drawn.
+    words = [
+        {"text": text, "start": start, "end": end}
+        for text, start, end in [
+            ("vlastně", 5.6, 5.96), ("je", 5.96, 6.1), ("to", 6.1, 6.24),
+            ("Full", 6.24, 6.56), ("HD,", 6.56, 6.82), ("30", 7.08, 7.48),
+            ("fps,", 7.48, 7.98), ("50", 8.36, 8.88), ("megabit.", 8.88, 9.42),
+        ]
+    ]  # fmt: skip
+    font = ImageFont.load_default(40)
+    captions = build_captions(words, offset=0.5, font=font, max_width=2000)
+    painter = _Painter("", TALK, captions, Part(layout="camera", speech=8.933, intro=False))
+
+    revealed = [0] * len(captions)
+    for frame in painter.change_frames():
+        state = painter.state(frame)
+        assert isinstance(state, tuple)
+        if state[3] is not None:
+            index, spoken = state[3]
+            revealed[index] = max(revealed[index], spoken)
+
+    assert [c.text for c in captions] == ["vlastně je to Full", "HD,", "30 fps,", "50 megabit."]
+    assert revealed == [len(c.tokens) for c in captions]
 
 
 def test_graphics_track_steps_through_states(tmp_path: Path, fallback_font: None) -> None:
