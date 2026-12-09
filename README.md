@@ -104,4 +104,4 @@ pnpm check
 - [PLAN.md](PLAN.md), [TODO.md](TODO.md) — plan and tasks.
 - [docs/discovery.md](docs/discovery.md) — feasibility findings.
 - [docs/brand.md](docs/brand.md) — Bastlírna brand rules applied in Studio.
-- [docs/upstream.md](docs/upstream.md) — relationship to `pehapkari/agent-cut`, which inspired the pipeline design (no code reused).
+- [docs/upstream.md](docs/upstream.md) — relationship to [pehapkari/agent-cut](https://github.com/pehapkari/agent-cut), which inspired the pipeline design (no code reused).
