@@ -330,6 +330,23 @@ def test_malformed_answers_are_retried_with_feedback() -> None:
     assert "problems" not in result.requests[2]
 
 
+def test_missing_keywords_and_surplus_candidates_do_not_reject_the_answer() -> None:
+    # A real qwen3.5:4b run omitted keywords, then listed more candidates than allowed,
+    # and lost every clip to retries.
+    without_keywords = {k: v for k, v in _candidate("S0005", "S0014").items() if k != "keywords"}
+    surplus = [_candidate("S0021", "S0030")] + [_candidate("S0031", "S0040")] * 7
+    chunk = {**CHUNK_1, "candidates": [without_keywords, *surplus]}
+
+    result = run_editorial(
+        _inputs(chunk_chars=100_000), ScriptedProvider([chunk, {**FINAL, "ranking": ["C01"]}])
+    )
+
+    assert len(result.requests) == 2 and "problems" not in result.requests[0]
+    assert [h["startSentenceId"] for h in result.highlights][:2] == ["S0005", "S0021"]
+    assert result.highlights[0]["keywords"] == []
+    assert "no usable clip candidates" not in result.review_reasons
+
+
 def test_exhausted_retries_require_review_instead_of_failing() -> None:
     provider = ScriptedProvider([None] * 6)
 
