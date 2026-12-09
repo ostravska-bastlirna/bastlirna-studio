@@ -14,7 +14,7 @@ Ostravská Bastlírna records meetup talks (camera, external microphone, optiona
 
 - This repository: empty before this plan (`git status` showed no commits).
 - Upstream pipeline: `pehapkari/agent-cut@dcabc72`, file-based stages `pipeline/00_join.py`…`14_index.py`, editorial JSON inputs, Remotion graphics, `pk` Rust CLI. Details and per-stage reuse matrix: [discovery §2](docs/discovery.md#2-agent-cut-reuse-assessment).
-- Infrastructure conventions: the maintainer's existing self-hosted deployments (self-hosted runner, GHCR, deploy script, an external shared proxy network behind Cloudflare Tunnel + Access, enforced memory limits, an existing Grafana and Ollama). Concrete host and network details are kept in private infrastructure notes, not in this repository.
+- Infrastructure conventions: the maintainer's existing self-hosted deployments (self-hosted runner with a deploy workflow in the private infrastructure repository, an external shared proxy network behind Cloudflare Tunnel + Access, enforced memory limits, an existing Grafana and Ollama). Concrete host and network details are kept in private infrastructure notes, not in this repository.
 
 ## Requirements
 
@@ -117,7 +117,7 @@ Optional artifact: FCPXML from 06 if it remains useful.
 | D7 Shared network | Name from the brief; name from existing deployments | External network named by `STUDIO_SHARED_NETWORK` (no default in this repository), never created or changed by Studio | Owner confirmed the name (Q9); kept out of the public repository |
 | D8 CI runner | Dedicated runner container; host runner | Owner registers a host runner; repo uses `runs-on: [self-hosted, linux, x64]` like the maintainer's other repositories, memory-capped Buildx, concurrency group | Owner decision (Q5); RAM budget |
 | D10 Authentication | next-auth with an IdP; Cloudflare Access only; both | Cloudflare Zero Trust Access in front; app verifies `Cf-Access-Jwt-Assertion` (team JWKS, `aud`) in `proxy.ts` and server code, plus an organizer email allowlist | Owner decision (Q3); local override of the central next-auth rule because Access already is the identity layer |
-| D11 Deployment | Komodo; GitHub Actions + deploy script | GitHub Actions on the self-hosted runner + GHCR + deploy script, as in the maintainer's other repositories | Owner decision (Q4): no Komodo |
+| D11 Deployment | Komodo; GitHub Actions + deploy script | Deploy server workflow of the private infrastructure repository on the self-hosted runner; images built on the host from the checkout (the GHCR workflow and deploy script here are unused) | Owner decision (Q4): no Komodo; owner confirmed the infrastructure repository as the release path (2026-12-08) |
 | D12 Compute placement | GPU Whisper/NVENC; CPU | CPU by default (libx264, faster-whisper int8). The small shared GPU stays with Ollama | GPU path deferred |
 | D13 Error reporting and logs | Logs only; self-built log shipping; Sentry | Sentry (errors and structured logs) for every component, plus JSON logs on stdout; agents-md privacy baseline | Owner request 2026-11-28; Prometheus stays for metrics (D6) |
 | D9 Contracts | Zod-first; JSON Schema-first | Zod 4 in `packages/contracts` is the source of truth; `z.toJSONSchema` exports Draft 2020-12 schemas, datamodel-code-generator produces Pydantic v2 models; both committed and drift-checked | One generator instead of two; Zod is the central validation library. Cross-field rules (`end > start`, unique lists) are not expressible in JSON Schema and are re-checked in the Python validators (superseded JSON Schema-first on 2026-11-28) |
@@ -157,7 +157,7 @@ Environment variables (all server-side): `DATABASE_PATH`, `S3_ENDPOINT`, `S3_BUC
 
 ## Migration strategy
 
-Greenfield. SQLite schema migrations are versioned and applied by the web container on start (forward-only, expand/contract). Rollback = previous image tag with a schema that is backward compatible for one release. Backups: SQLite online backup (`.backup`) + RustFS bucket mirror, documented in DEPLOY.md.
+Greenfield. SQLite schema migrations are versioned and applied by the web container on start (forward-only, expand/contract). Rollback = revert on `main` and deploy again (images are built on the host, no older tags are kept), with a schema that is backward compatible for one release. Backups: SQLite online backup (`.backup`) + RustFS bucket mirror, documented in DEPLOY.md.
 
 ## Testing strategy
 

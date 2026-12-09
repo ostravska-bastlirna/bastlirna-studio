@@ -7,13 +7,14 @@ Operational runbook for Bastlírna Studio. Agents run only commands written here
 | Environment | Branch or ref | URL or host | Mechanism | Approval |
 | --- | --- | --- | --- | --- |
 | local | any | `http://localhost:3200` | `pnpm --filter @studio/web dev`, worker with `uv run`, RustFS and tusd from `compose.dev.yaml` | none |
-| production | `main` (or a chosen commit) | behind Cloudflare Tunnel and Zero Trust Access | GitHub Actions `deploy.yml` (manual dispatch) on the self-hosted runner, images in GHCR, `deploy/deploy.sh` | explicit owner confirmation in the current session, plus the `production` environment reviewers |
+| production | current `main` | behind Cloudflare Tunnel and Zero Trust Access | **Deploy server** workflow of the private infrastructure repository: images built on the host from a checkout of this repository | explicit owner confirmation in the current session, plus that repository's `production` environment reviewers |
 
 ## Required permissions
 
-- GitHub: permission to run workflows in `ostravska-bastlirna/bastlirna-studio`; the `production` environment should have required reviewers.
-- The workflow uses only the built-in `GITHUB_TOKEN` (push and pull GHCR images). No other secret is stored in GitHub.
+- GitHub: permission to run workflows in the private infrastructure repository and to approve its `production` environment. This repository needs no runner, environment or deploy variables.
 - Host: the runtime env files, mode `0600`, managed by the operator outside Git (see private infrastructure notes).
+
+`.github/workflows/deploy.yml` and `deploy/deploy.sh` (GHCR images, release by commit SHA) are **not used** for production. Do not dispatch them.
 
 ## Verification gate
 
@@ -27,7 +28,7 @@ pnpm check
 
 ## Build
 
-Built by `deploy.yml` with a memory-capped Buildx builder and pushed as `ghcr.io/ostravska-bastlirna/bastlirna-studio-{web,worker}:<commit SHA>`. Locally (needs the base images):
+Built on the host by the Deploy server workflow from the checkout of this repository, with a memory-capped Buildx builder, into the local image store (`bastlirna-studio-web:local`, `bastlirna-studio-worker:local`). No image is pushed. Locally (needs the base images):
 
 ```bash
 docker build -f infra/docker/web.Dockerfile -t bastlirna-studio-web:local .
@@ -57,7 +58,7 @@ Interpolated into `docker-compose.yml` from the runtime env files:
 
 | Variable | Used by | Notes |
 | --- | --- | --- |
-| `STUDIO_IMAGE_TAG` | web, worker | release commit SHA; written by `deploy/deploy.sh` into `STUDIO_RELEASE_ENV_FILE` |
+| `STUDIO_IMAGE_TAG` | web, worker | commit of the host checkout (pipeline version, Sentry release); rewritten by every Deploy server run in the release env file |
 | `STUDIO_SHARED_NETWORK` | web | existing external network of the tunnel |
 | `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION` | rustfs, upload, web, worker | RustFS credentials are its root credentials |
 | `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | web | Cloudflare Zero Trust Access application |
@@ -77,13 +78,11 @@ Interpolated into `docker-compose.yml` from the runtime env files:
 | `STUDIO_WEB_LOG_LEVEL` | web | `info` (default) or `debug` for per-request upload logs |
 | `SCHEDULER_SERVICE_ID`, `SCHEDULER_TOKEN`, `SCHEDULER_LEASE_RESOURCE`, optional `SCHEDULER_URL`, `SCHEDULER_LEASE_TTL_SECONDS`, `SCHEDULER_NETWORK` | worker | only with `compose.scheduler.yaml`, see Host scheduler |
 
-`deploy/deploy.sh` refuses to release when the Access settings, the organizer list, the hook secret or the shared network are missing. A new variable needs to exist in the runtime env file before the release that uses it.
-
-Deploy workflow variables (GitHub repository or environment variables, not secrets): `STUDIO_DEPLOY_DIR`, `STUDIO_SOURCE`, `STUDIO_RELEASE_ENV_FILE`, optionally `STUDIO_COMPOSE_ARGS`. Optional for the web image build: `STUDIO_WEB_SENTRY_PUBLIC_DSN` (browser errors, baked into the bundle), `SENTRY_ORG` and `STUDIO_WEB_SENTRY_PROJECT` with the secret `SENTRY_AUTH_TOKEN` (source-map upload; passed as a BuildKit secret, never stored in the image). They point at the host Compose project that includes this repository's `docker-compose.yml`, the checkout it uses, and the file that holds `STUDIO_IMAGE_TAG`. That project must read `STUDIO_RELEASE_ENV_FILE` for interpolation (for example as a second `env_file` of its `include`), so a later redeploy of the whole host project keeps the released tag.
+The web app refuses to start without the Access settings, the organizer list or the hook secret, which fails the deployment. A new variable needs to exist in the runtime env file before the release that uses it: the operator adds it by hand, because an env file created from an older preset is not updated.
 
 ## Host scheduler
 
-Optional. With `compose.scheduler.yaml` added to `STUDIO_COMPOSE_ARGS` (`-f docker-compose.yml -f compose.scheduler.yaml`), the worker takes an exclusive lease on a named resource from the host scheduler of watcher-agents (`apps/scheduler`, routes `/v1/services/<id>/leases/<resource>`) before each media stage, so a Studio stage never runs at the same time as another heavy job that uses the same resource, and those jobs wait for Studio.
+Optional. With `compose.scheduler.yaml` included next to `docker-compose.yml` by the host wrapper, the worker takes an exclusive lease on a named resource from the host scheduler of watcher-agents (`apps/scheduler`, routes `/v1/services/<id>/leases/<resource>`) before each media stage, so a Studio stage never runs at the same time as another heavy job that uses the same resource, and those jobs wait for Studio.
 
 - **Two sides, one credential.** The scheduler does not read the `SCHEDULER_*` variables below; it only knows identities from its own `SCHEDULER_IDENTITIES_JSON`. Studio's worker reads the variables and sends them. Both must carry the same values:
 
@@ -99,7 +98,7 @@ Optional. With `compose.scheduler.yaml` added to `STUDIO_COMPOSE_ARGS` (`-f dock
 - **Network:** the scheduler's external Docker network (default `watcher-scheduler`, `SCHEDULER_NETWORK`). Studio joins it; it never creates or changes it.
 - **Runtime env:** `SCHEDULER_SERVICE_ID`, `SCHEDULER_TOKEN` (secret), `SCHEDULER_LEASE_RESOURCE` (the same name the other jobs use), optionally `SCHEDULER_URL` (default `http://watcher-scheduler:4070`), `SCHEDULER_LEASE_TTL_SECONDS` (default 300, renewed every third) and `SCHEDULER_NETWORK`.
 - **Behavior:** the worker asks only when a stage is waiting. Busy resource: the stage stays queued and the UI shows `scheduler_busy`; the worker log names the holder. Scheduler unreachable or refusing the credential: nothing starts (fail closed), the UI shows `scheduler_unavailable`. A lease the scheduler takes away mid-stage stops the stage and returns it to the queue without using an attempt. The lease is released after each stage, so other jobs can run between stages.
-- **Disable:** remove the override from `STUDIO_COMPOSE_ARGS` and redeploy; without `SCHEDULER_URL` the worker ignores the scheduler.
+- **Disable:** remove the override from the host wrapper (private infrastructure repository) and redeploy; without `SCHEDULER_URL` the worker ignores the scheduler.
 - **Cooperative only:** the lease coordinates applications that ask for it; it does not limit processes that do not.
 
 ## Database migrations
@@ -110,10 +109,10 @@ Optional. With `compose.scheduler.yaml` added to `STUDIO_COMPOSE_ARGS` (`-f dock
 
 ## First release on a host
 
-Once, with the host Compose project prepared by the private infrastructure setup:
+Once, with the host Compose project prepared by the private infrastructure setup (`$DEPLOY_ROOT` is its directory):
 
 ```bash
-docker compose --project-directory "$STUDIO_DEPLOY_DIR" --profile setup run --rm whisper-models
+docker compose --project-directory "$DEPLOY_ROOT" --profile setup run --rm whisper-models
 ```
 
 Run it again only when `WHISPER_MODEL` changes. The worker itself has no internet access to download models.
@@ -122,11 +121,13 @@ Run it again only when `WHISPER_MODEL` changes. The worker itself has no interne
 
 ### production
 
-- **Command:** `gh workflow run deploy.yml --repo ostravska-bastlirna/bastlirna-studio --ref main -f ref=<commit SHA or main>`, then approve the `production` environment.
-- **What it does:** builds and pushes both images for the commit, checks out the commit in `STUDIO_SOURCE`, writes `STUDIO_IMAGE_TAG`, pulls, starts RustFS, initialises the bucket (idempotent), starts `rustfs upload web worker` and waits until they are healthy. Other services of the host project are not touched.
-- **Verify:** `docker compose --project-directory "$STUDIO_DEPLOY_DIR" ps rustfs upload web worker` shows all four `healthy` (upload: `running`), and the Studio URL loads after Cloudflare Access.
-- **On failure:** the script prints service status, the last 80 log lines of web and worker, and the rollback command; then follow Rollback.
-- **Never:** `docker compose down` or `--remove-orphans` on the host project (it may hold other applications); delete volumes; edit the shared network; run migrations by hand; push images or release without the owner's approval in the current session.
+Studio commits do not trigger a release. Merge into `main` here first, then:
+
+- **Command:** `gh workflow run deploy-server.yml --repo <private infrastructure repository> --ref main`, then approve its `production` environment.
+- **What it does:** moves the host checkout of this repository to the current `main`, rewrites `STUDIO_IMAGE_TAG`, validates the Compose configuration, builds the images on the host, starts RustFS, initialises the bucket (idempotent) and then starts every service of the host project and waits until they are healthy. It deploys the other services of that project as well, so it is a release of the whole host project, not only of Studio. A dirty host checkout makes it refuse to run.
+- **Verify:** the workflow's last step prints `docker compose ps --all`; `rustfs upload web worker` must be `healthy` (upload: `running`), and the Studio URL loads after Cloudflare Access.
+- **On failure:** the run fails on a failed build or an unhealthy service; there is no automatic rollback. Follow Rollback.
+- **Never:** `docker compose down` or `--remove-orphans` on the host project (it holds other applications); delete volumes; edit the shared network; run migrations by hand; edit the host checkout by hand; release without the owner's approval in the current session.
 
 ## Health checks
 
@@ -143,7 +144,7 @@ Run it again only when `WHISPER_MODEL` changes. The worker itself has no interne
 
 `web` serves Prometheus text at `/api/metrics` with fixed-enum labels only (recording and stage status, stage name, upload role, worker state and pause reason); no IDs, file names or speaker names. Proxy.ts skips the path; the route requires `Authorization: Bearer $STUDIO_METRICS_TOKEN` and does not exist without it. The worker has no HTTP endpoint: its state, the queue and stored bytes are read from the shared database.
 
-`prometheus` (config `infra/monitoring/prometheus.yml`) scrapes it every 30 s on the internal network and keeps data for `PROMETHEUS_RETENTION_TIME` or `PROMETHEUS_RETENTION_SIZE`, whichever is hit first. `deploy/deploy.sh` releases it only when `STUDIO_METRICS_TOKEN` and `PROMETHEUS_GRAFANA_PASSWORD_HASH` are set.
+`prometheus` (config `infra/monitoring/prometheus.yml`) scrapes it every 30 s on the internal network and keeps data for `PROMETHEUS_RETENTION_TIME` or `PROMETHEUS_RETENTION_SIZE`, whichever is hit first. It needs `STUDIO_METRICS_TOKEN` and `PROMETHEUS_GRAFANA_PASSWORD_HASH` in the runtime env file.
 
 Grafana datasource (changes the Grafana stack, so done by the maintainer, not by this repository): type Prometheus, URL `http://bastlirna-studio-prometheus:9090`, basic auth user `grafana` with `PROMETHEUS_GRAFANA_PASSWORD`. Useful queries: `studio_recordings`, `studio_stages{status="failed"}`, `studio_worker_state`, `studio_oldest_queued_seconds`, `rate(studio_stage_succeeded_seconds_sum[1d]) / rate(studio_stage_succeeded_count[1d])`.
 
@@ -169,20 +170,16 @@ What to back up: `bastlirna-studio-data` (SQLite: recordings, stages, uploads, a
 Backup (consistent SQLite copy while running, then the object data with the services stopped or from a filesystem snapshot):
 
 ```bash
-docker compose --project-directory "$STUDIO_DEPLOY_DIR" exec worker python -c "import sqlite3; sqlite3.connect('/data/studio.sqlite').backup(sqlite3.connect('/data/backup.sqlite'))"
+docker compose --project-directory "$DEPLOY_ROOT" exec worker python -c "import sqlite3; sqlite3.connect('/data/studio.sqlite').backup(sqlite3.connect('/data/backup.sqlite'))"
 docker run --rm -v bastlirna-studio-data:/data:ro -v "$BACKUP_DIR":/backup busybox cp /data/backup.sqlite /backup/studio-$(date -u +%Y%m%dT%H%M%SZ).sqlite
 docker run --rm -v bastlirna-studio-rustfs-data:/data:ro -v "$BACKUP_DIR":/backup busybox tar -C /data -czf /backup/rustfs-$(date -u +%Y%m%dT%H%M%SZ).tar.gz .
 ```
 
-Restore: stop `web worker upload rustfs`, restore both volumes from the same point in time, start them again with `deploy/deploy.sh <SHA of that time>`. Restoring only the database leaves artifact rows pointing at missing objects; restoring only RustFS leaves unreferenced objects.
+Restore: stop `web worker upload rustfs`, restore both volumes from the same point in time, then deploy the code of that time (see Rollback). Restoring only the database leaves artifact rows pointing at missing objects; restoring only RustFS leaves unreferenced objects.
 
 ## Rollback
 
-```bash
-STUDIO_DEPLOY_DIR=... STUDIO_SOURCE=... STUDIO_RELEASE_ENV_FILE=... deploy/deploy.sh <previous SHA>
-```
-
-Previous releases are listed in `studio-releases.log` next to `STUDIO_RELEASE_ENV_FILE`; their images stay in GHCR. A rollback across a database migration is only safe while migrations follow expand, then contract; otherwise restore the database backup taken before the release.
+There are no older images to switch to: images are built on the host from the current `main`. Roll back by reverting the change on `main` here (a revert commit, never a force-push) and running the Deploy server workflow again. A rollback across a database migration is only safe while migrations follow expand, then contract; otherwise restore the database backup taken before the release.
 
 ## Impact by changed files
 
@@ -192,10 +189,11 @@ Previous releases are listed in `studio-releases.log` next to `STUDIO_RELEASE_EN
 | `workers/media/**`, `infra/docker/worker.Dockerfile` | worker image | Release |
 | `packages/db/migrations/**` | schema change | Release; check `MIN_SCHEMA_VERSION` and backward compatibility |
 | `docker-compose.yml` | stack change | Release; new variables into the runtime env file first |
-| `.github/workflows/deploy.yml`, `deploy/**` | release process | review with the owner |
+| `.github/workflows/deploy.yml`, `deploy/**` | none (not used for production) | review with the owner |
+| new or renamed runtime variable | host env file | add it to the private infrastructure preset and the host env file before the release |
 | `docs/**`, `*.md`, tests only | none | none |
 
 ## Manual approval requirements
 
-- Every production release, image push and runner change needs the owner's explicit confirmation in the current session.
-- Automatic releases on push stay disabled until the owner approves them.
+- Every production release and runner change needs the owner's explicit confirmation in the current session.
+- A push to `main` here never releases. The Deploy server workflow also runs on pushes to the private infrastructure repository's `main`, which releases the current `main` of this repository.
