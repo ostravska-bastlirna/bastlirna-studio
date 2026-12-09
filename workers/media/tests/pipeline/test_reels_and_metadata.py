@@ -310,6 +310,17 @@ def test_highlights_stage_fails_without_any_candidate(tmp_path: Path) -> None:
     assert raised.value.code == "no_highlights"
     assert raised.value.retryable is False
     assert not (work / "highlights.validated.json").exists()
+    assert raised.value.message == "no clip candidates for reels"
+
+    # The AI stage's reasons explain why there is nothing to cut.
+    reasons = ["not enough strong moments for the requested montages", "no usable clip candidates"]
+    (work / "ai.json").write_text(json.dumps({"version": 1, "review_reasons": reasons}))
+    with pytest.raises(StageError) as raised:
+        highlights(ctx, services)
+
+    assert raised.value.message == (
+        "no clip candidates for reels: not enough strong moments for the requested montages"
+    )
 
 
 def test_candidates_are_replaced_and_their_selection_read_back(

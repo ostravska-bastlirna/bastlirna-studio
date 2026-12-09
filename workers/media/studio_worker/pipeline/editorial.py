@@ -123,6 +123,28 @@ def validate_highlights(
     return result
 
 
+def _no_highlights(workspace: Path) -> StageError:
+    """The failure for an empty proposal, with the AI stage's reasons when it left any.
+
+    "No clip candidates" alone hides the cause, for example a montage that the moments
+    found were too short to fill. The reasons are fixed texts written by the AI stage,
+    never model output, so they are safe to show and log.
+    """
+    message = "no clip candidates for reels"
+    path = work_dir(workspace) / "ai.json"
+    try:
+        reasons = json.loads(path.read_text(encoding="utf-8")).get("review_reasons")
+    except (OSError, ValueError, AttributeError):
+        reasons = None
+    if isinstance(reasons, list):
+        details = [
+            r for r in reasons if isinstance(r, str) and r and r != "no usable clip candidates"
+        ]
+        if details:
+            message = f"{message}: {'; '.join(details)}"[:500]
+    return _invalid("no_highlights", message)
+
+
 def highlights(ctx: StageContext, _services: StageServices) -> None:
     path = work_dir(ctx.workspace) / "highlights.json"
     if not path.exists():
@@ -147,7 +169,7 @@ def highlights(ctx: StageContext, _services: StageServices) -> None:
             min_seconds=ctx.settings.reel_min_seconds,
             max_seconds=ctx.settings.reel_max_seconds,
         )
-        raise _invalid("no_highlights", "no clip candidates for reels")
+        raise _no_highlights(ctx.workspace)
     _, recording = recording_profile(ctx)
     reel_min, reel_max = reel_limits(recording, ctx.settings)
     validated = validate_highlights(
@@ -159,7 +181,7 @@ def highlights(ctx: StageContext, _services: StageServices) -> None:
     if not validated:
         # Reels were requested but there is nothing to cut them from. Fail here, before
         # review, instead of finishing the recording with zero reels.
-        raise _invalid("no_highlights", "no clip candidates for reels")
+        raise _no_highlights(ctx.workspace)
     read_manifest(ctx.workspace, "audio.json")  # the clean audio the reels will use must exist
     write_manifest(
         ctx.workspace, "highlights.validated.json", {"version": 1, "highlights": validated}
