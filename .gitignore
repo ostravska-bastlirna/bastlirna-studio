@@ -42,3 +42,6 @@ htmlcov/
 workers/media/.workspace/
 test-results/
 playwright-report/
+
+# Local Graphify code map (docs/runbooks/graphify.md); regenerate, never commit
+graphify-out/
