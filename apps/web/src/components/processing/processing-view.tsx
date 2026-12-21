@@ -236,7 +236,9 @@ export const ProcessingView = ({
 
         <div className="order-1 flex min-w-0 flex-col gap-8 lg:order-2">
           <section aria-live="polite" className="flex flex-col gap-4">
-            <h2 className="text-sm text-muted lowercase">{t('processing.current')}</h2>
+            {running ? (
+              <h2 className="text-sm text-muted lowercase">{t('processing.current')}</h2>
+            ) : null}
             {workerNotice ? (
               <p className="max-w-[70ch] border border-amber px-4 py-3 text-sm text-amber">
                 {workerNotice}

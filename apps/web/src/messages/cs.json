@@ -9,7 +9,8 @@
     "empty": "Zatím tu nic není. Až nahraješ první přednášku, uvidíš tady její zpracování.",
     "open": "Otevřít",
     "new": "Nová nahrávka",
-    "recordings": "nahrávky"
+    "recordings": "nahrávky",
+    "actions": "Akce nahrávky"
   },
   "status": {
     "DRAFT": "rozpracováno",

@@ -399,3 +399,21 @@ def test_banned_terms_match_whole_words(text: str, found: list[str]) -> None:
 def test_slugify_strips_diacritics() -> None:
     assert slugify("Měření teploty s ESP32!", "x") == "mereni-teploty-s-esp32"
     assert slugify("!!!", "pasaz-1") == "pasaz-1"
+
+
+def test_montage_keeps_validated_candidates_omitted_from_ranking() -> None:
+    chunk = {
+        **CHUNK_1,
+        "candidates": [
+            _candidate("S0005", "S0007"),
+            _candidate("S0021", "S0023"),
+            _candidate("S0031", "S0033"),
+        ],
+    }
+    provider = ScriptedProvider([chunk, {**FINAL, "ranking": ["C01"]}])
+    result = run_editorial(_inputs(reel_mode="montage", reels_count=1, chunk_chars=40000), provider)
+    assert len(result.highlights) == 1
+    assert len(result.highlights[0]["segments"]) == 3
+    assert "montage ranking omitted validated candidates" in result.review_reasons
+    assert result.reel_diagnostics["ranking"] == ["C01"]
+    assert len(result.reel_diagnostics["candidates"]) == 3

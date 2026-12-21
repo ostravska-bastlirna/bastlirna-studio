@@ -104,7 +104,11 @@ export const PipelineTrace = ({ stages, title }: PipelineTraceProps) => {
             >
               {stage.state === 'running' ? (
                 <span className="size-1.5 animate-led bg-azure" />
-              ) : null}
+              ) : (
+                <span className="text-[10px] leading-none">
+                  {{ done: '✓', failed: '!', cancelled: '×', waiting: 'Ⅱ', pending: '·' }[stage.state]}
+                </span>
+              )}
             </span>
             <span className={`w-16 shrink-0 text-xs ${TEXT[stage.state]}`}>{stage.tag}</span>
             <span className={`min-w-0 flex-1 truncate text-sm ${TEXT[stage.state]}`}>

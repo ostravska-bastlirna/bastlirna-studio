@@ -54,7 +54,17 @@ const DashboardPage = async () => {
                   [{t(`status.${recording.status}`)}]
                 </span>
               </Link>
-              <DeleteRecording recordingId={recording.id} title={recording.talkTitle} />
+              <details className="relative">
+                <summary
+                  aria-label={t('dashboard.actions')}
+                  className="flex size-11 cursor-pointer list-none items-center justify-center text-xl text-muted hover:text-azure [&::-webkit-details-marker]:hidden"
+                >
+                  <span aria-hidden="true">⋯</span>
+                </summary>
+                <div className="absolute right-0 z-10 min-w-max border border-line bg-ground p-2">
+                  <DeleteRecording recordingId={recording.id} title={recording.talkTitle} />
+                </div>
+              </details>
             </li>
           ))}
         </ul>

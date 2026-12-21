@@ -65,6 +65,7 @@ class EditorialResult:
     warnings: list[str] = field(default_factory=list)
     review_reasons: list[str] = field(default_factory=list)
     requests: list[dict[str, Any]] = field(default_factory=list)
+    reel_diagnostics: dict[str, Any] = field(default_factory=dict)
 
     @property
     def review_required(self) -> bool:
@@ -82,6 +83,7 @@ class EditorialResult:
             "review_required": self.review_required,
             "review_reasons": self.review_reasons,
             "summaries": self.summaries,
+            "reel_diagnostics": self.reel_diagnostics,
         }
 
 
@@ -397,8 +399,21 @@ def _highlights(
 ) -> None:
     order = {cid: rank for rank, cid in enumerate(plan.ranking)} if plan else {}
     ranked = sorted(labelled, key=lambda item: (order.get(item[0], len(order) + 1), item[2]))
+    result.reel_diagnostics = {
+        "mode": inputs.reel_mode,
+        "requested_count": inputs.reels_count,
+        "min_seconds": inputs.reel_min,
+        "max_seconds": inputs.reel_max,
+        "ranking": list(order),
+        "candidates": [
+            {"id": cid, "start": start, "end": end, "ranked": cid in order}
+            for cid, _, start, end in ranked
+        ],
+    }
     if inputs.reel_mode == "montage":
-        _montages(result, [item for item in ranked if item[0] in order], inputs)
+        if any(cid not in order for cid, _, _, _ in ranked):
+            result.review_reasons.append("montage ranking omitted validated candidates")
+        _montages(result, ranked, inputs)
         return
     used: set[str] = set()
     for rank, (_cid, candidate, start, end) in enumerate(ranked):
