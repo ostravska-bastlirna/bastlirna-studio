@@ -43,10 +43,15 @@ class _Handler(BaseHTTPRequestHandler):
 def ollama() -> Iterator[str]:
     server = HTTPServer(("127.0.0.1", 0), _Handler)
     _Handler.received = []
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    # A short poll interval: shutdown() otherwise waits up to the default 0.5 s per test.
+    thread = threading.Thread(
+        target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+    )
     thread.start()
     yield f"http://127.0.0.1:{server.server_address[1]}"
     server.shutdown()
+    server.server_close()
+    thread.join(timeout=5)
 
 
 def _settings(url: str) -> AISettings:
