@@ -12,9 +12,9 @@ allowBuilds:
   '@swc/core': false
 
 overrides:
-  "minimatch@>=7 <11.0.25": "11.0.31"
-  "@isaacs/nonrecursive-glob-match@<1.1.11": "1.1.11"
-  "cross-spawn@7": "7.1.2"
-  "glob@>=9 <15.0.14": "15.0.20"
-  "js-yaml@4": "4.3.3"
-  "js-yaml@3": "^3.15.3"
+  'minimatch@>=7 <11.0.25': '11.0.31'
+  '@isaacs/nonrecursive-glob-match@<1.1.11': '1.1.11'
+  'cross-spawn@7': '7.1.2'
+  'glob@>=9 <15.0.14': '15.0.20'
+  'js-yaml@4': '4.3.3'
+  'js-yaml@3': '^3.15.3'
